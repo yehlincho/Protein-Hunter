@@ -20,8 +20,7 @@ from pyrosetta.rosetta.protocols.relax import FastRelax
 from pyrosetta.rosetta.protocols.rosetta_scripts import XmlObjects
 from pyrosetta.rosetta.protocols.simple_moves import AlignChainMover
 from scipy.spatial import cKDTree
-from utils import *
-
+from Bio.PDB import *
 # Initialize PyRosetta with all needed options
 dalphaball_path = os.path.join(
     os.path.dirname(os.path.abspath(__file__)), "DAlphaBall.gcc"
@@ -29,6 +28,7 @@ dalphaball_path = os.path.join(
 pr.init(
     f"-ignore_unrecognized_res -ignore_zero_occupancy -mute all -holes:dalphaball {dalphaball_path} -corrections::beta_nov16 true -relax:default_repeats 1"
 )
+
 
 
 def np_kabsch(a, b, return_v=False):
@@ -97,10 +97,6 @@ def radius_of_gyration(path, chain_id="B"):
     )
     rg = torch.sqrt(torch.square(ca_coords - ca_coords.mean(0)).sum(-1).mean() + 1e-8)
     return rg.item(), len(ca_coords)
-
-
-# Get chain B sequence from CIF file
-from Bio.PDB import *
 
 
 def get_sequence(cif_file, chain_id="B"):
@@ -742,3 +738,27 @@ def measure_rosetta_energy(
                 file_path = os.path.join(root, file)
                 arcname = os.path.relpath(file_path, save_dir)
                 zipf.write(file_path, arcname)
+
+
+def run_rosetta_step(
+    ligandmpnn_dir, af_pdb_dir, af_pdb_dir_apo, binder_id="A", target_type="protein"
+):
+    """Run Rosetta energy calculation (protein targets only)"""
+
+    if target_type not in ["protein", "peptide"]:
+        print("Skipping Rosetta step (not a protein/peptide target)")
+        return
+
+    print("Starting Rosetta energy calculation...")
+    af_pdb_rosetta_success_dir = f"{ligandmpnn_dir}/af_pdb_rosetta_success"
+
+    measure_rosetta_energy(
+        af_pdb_dir,
+        af_pdb_dir_apo,
+        af_pdb_rosetta_success_dir,
+        binder_holo_chain=binder_id,
+        binder_apo_chain="A",
+        target=target_type,
+    )
+
+    print("Rosetta energy calculation completed!")

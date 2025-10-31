@@ -25,14 +25,14 @@ from model_utils import (
     plot_from_pdb,
     plot_run_metrics,
     process_msa,
-    run_alphafold_step,
     run_prediction,
-    run_rosetta_step,
     sample_seq,
     save_pdb,
     shallow_copy_tensor_dict,
     smart_split,
 )
+from utils.alphafold_utils import run_alphafold_step
+from utils.pyrosetta_utils import run_rosetta_step
 
 
 class ProteinHunter:
