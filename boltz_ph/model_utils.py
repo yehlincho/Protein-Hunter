@@ -6,6 +6,7 @@ import warnings
 from dataclasses import asdict
 from pathlib import Path
 from typing import Optional
+import copy
 
 import gemmi
 import matplotlib.pyplot as plt
@@ -14,6 +15,7 @@ import pandas as pd
 import py3Dmol
 import torch
 from prody import parsePDB
+import json
 
 
 from boltz_ph.constants import CHAIN_TO_NUMBER
@@ -156,14 +158,21 @@ def binder_binds_contacts(
     return contacted >= 2
 
 
-def sample_seq(length: int, exclude_P: bool = True, frac_X: float = 0.0) -> str:
+def sample_seq(length: int, seq_type: str = "protein", exclude_P: bool = True, frac_X: float = 0.0) -> str:
     """Samples a random sequence of the given length, optionally excluding Proline (P) and including 'X' residues."""
-    aas = "ACDEFGHIKLMNQRSTVWY" + ("" if exclude_P else "P")
-    num_x = round(length * frac_X)
-    pool = aas if aas else "X"
-    seq_list = ["X"] * num_x + random.choices(pool, k=length - num_x)
-    random.shuffle(seq_list)
-    return "".join(seq_list)
+    if seq_type == "protein":
+        aas = "ACDEFGHIKLMNQRSTVWY" + ("" if exclude_P else "P")
+        num_x = round(length * frac_X)
+        pool = aas if aas else "X"
+        seq_list = ["X"] * num_x + random.choices(pool, k=length - num_x)
+        random.shuffle(seq_list)
+        return "".join(seq_list)
+    elif seq_type == "dna":
+        # return "".join(random.choices("ACGT", k=length))
+        return "N" * length
+    elif seq_type == "rna":
+        # return "".join(random.choices("AUCG", k=length))
+        return "N" * length
 
 
 def extract_sequence_from_structure(pdb_path, chain_id):
@@ -195,6 +204,148 @@ def smart_split(s):
     if ":" in s:
         return [x.strip() for x in s.split(":")]
     return [x.strip() for x in s.split()] if s else []
+
+
+def parse_shifted_motifs_arg(motif_arg_str):
+    """
+    Parses a string of motifs into a list of dictionaries:
+    e.g., "31-45,63-106" -> [{'start_pos': 31, 'end_pos': 45}, {'start_pos': 63, 'end_pos': 106}]
+    """
+    if not motif_arg_str:
+        return []
+    
+    # Try parsing as JSON list of objects (for complex settings)
+    try:
+        motifs = json.loads(motif_arg_str)
+        # Assuming the JSON format already uses 0-based indexing for internal use
+        return motifs
+    except json.JSONDecodeError:
+        pass # Not a JSON string, continue to simple comma-separated
+
+    # Parse as comma-separated position ranges (simpler CLI)
+    motifs = []
+    ranges = motif_arg_str.split(',')
+    for r in ranges:
+        if '-' in r:
+            start_str, end_str = r.split('-')
+            try:
+                # User input is typically 1-based, convert to 0-based for Python slicing
+                start = int(start_str.strip()) - 1
+                end = int(end_str.strip()) - 1
+                
+                # Input validation: start must be <= end
+                if start > end:
+                    raise ValueError(f"Motif start position {start+1} must be less than or equal to end position {end+1}.")
+
+                motifs.append({"start_pos": start, "end_pos": end})
+            except ValueError as e:
+                raise ValueError(f"Invalid motif range format: {r}. Must be 'START-END'. Error: {e}")
+
+    return motifs
+
+
+def randomize_motif_positions(shifted_motifs, length, gap_between_motifs=8):
+    """
+    Randomize motif positions by distributing gaps.
+    
+    Internal gaps (between motifs) must be >= gap_between_motifs.
+    Terminal gaps (left-most, right-most) are unconstrained.
+    Motif order is preserved.
+    """
+
+    motif_lengths = [
+        motif["end_pos"] - motif["start_pos"] + 1
+        for motif in shifted_motifs
+    ]
+
+    num_motifs = len(motif_lengths)
+    total_motif_length = sum(motif_lengths)
+
+    assert length > total_motif_length, (
+        f"Sequence length ({length}) must be larger than total motif length ({total_motif_length})"
+    )
+
+    min_required_gap = (num_motifs - 1) * gap_between_motifs
+    total_gap = length - total_motif_length
+
+    assert total_gap >= min_required_gap, (
+        f"Sequence too short. Need at least {min_required_gap} gap residues, "
+        f"but only {total_gap} available."
+    )
+
+    
+    num_gaps = num_motifs + 1
+
+
+    gaps = [0] * num_gaps
+    for i in range(1, num_motifs):
+        gaps[i] = gap_between_motifs
+
+    used_gap = sum(gaps)
+    remaining_gap = total_gap - used_gap
+
+
+    if remaining_gap > 0:
+        cuts = sorted(random.sample(
+            range(remaining_gap + num_gaps - 1),
+            num_gaps - 1
+        ))
+
+        extras = []
+        prev = -1
+        for c in cuts:
+            extras.append(c - prev - 1)
+            prev = c
+        extras.append(remaining_gap + num_gaps - 1 - prev - 1)
+
+        gaps = [g + e for g, e in zip(gaps, extras)]
+
+
+    randomized_motifs = []
+    pos = gaps[0]
+
+    for motif, motif_len, gap_after in zip(
+        shifted_motifs, motif_lengths, gaps[1:]
+    ):
+        start = pos
+        end = start + motif_len - 1
+
+        new_motif = motif.copy()
+        new_motif["shifted_start"] = start
+        new_motif["shifted_end"] = end
+        randomized_motifs.append(new_motif)
+
+        pos = end + 1 + gap_after
+
+    return randomized_motifs
+
+def motif_scaffolding_template(batch, batches, shifted_motifs):
+    template_keys = [
+        "template_restype",
+        "template_frame_rot",
+        "template_frame_t",
+        "template_cb",
+        "template_ca",
+        "template_mask_cb",
+        "template_mask_frame",
+        "template_mask",
+    ]
+
+    # Initialize template_zeros with zeros for all template keys
+    template_zeros = {key: torch.zeros_like(batch[key]) for key in template_keys if key in batch}
+    
+    # Copy motif regions from each batch
+    for batch_, motif in zip(batches, shifted_motifs):
+        start = motif["shifted_start"]
+        end = motif["shifted_end"]
+        
+        for key in template_zeros:
+            if key in batch_:
+                template_zeros[key][..., start:end, :] = batch_[key][..., start:end, :]
+    
+    batch.update(template_zeros)
+    return batch
+
 
 
 def get_boltz_model(
@@ -337,9 +488,11 @@ def get_batch(
 
     tokenized = tokenizer.tokenize(input)
 
-    # seed = 42
-    # random = np.random.default_rng(seed)
-    random = np.random.default_rng()
+    ## Deterministic random seed
+    seed = 42
+    random = np.random.default_rng(seed)
+
+    # random = np.random.default_rng()
     if boltz_model_version == "boltz2":
         molecules = {}
         molecules.update(ccd_lib)
@@ -500,6 +653,10 @@ def run_prediction(
     device="cpu",
     boltz_model_version="boltz2",
     pocket_conditioning=False,
+    motif_scaffolding=False,
+    current_shifted_motifs=None, # The randomized positions
+    original_motif_sequences=None,
+    binder_length=None,
 ):
     """Parses data, generates batch, and runs a single Boltz prediction step."""
     # 1. Update sequence if provided
@@ -542,6 +699,43 @@ def run_prediction(
     # 4. Move batch to device
     batch = {k: v.unsqueeze(0).to(device) for k, v in batch.items()}
     
+
+    if motif_scaffolding and current_shifted_motifs and len(current_shifted_motifs) > 1:
+        print("motif_scaffolding: ", motif_scaffolding)
+        batches = []
+        # Prepare a temporary copy of data for safe modification during featurization
+        temp_data_cp = copy.deepcopy(data) 
+        
+        for j, motif in enumerate(current_shifted_motifs):
+            data_j = copy.deepcopy(temp_data_cp)
+
+            # Create sequence with just this motif for each chain
+            for chain in binder_chain.split(","):
+                sequence = ["X"] * binder_length
+                motif_key = f"motif_{motif['start_pos']}_{motif['end_pos']}"
+                motif_seq = original_motif_sequences[chain][motif_key]
+                
+                # Update data_j sequence
+                for seq_entry in data_j["sequences"]:
+                    if ("protein" in seq_entry and chain in seq_entry["protein"]["id"]):
+                        # The update_data_j_sequence logic needs to be internal or imported
+                        sequence[motif["shifted_start"] : motif["shifted_end"] + 1] = list(motif_seq)
+                        seq_entry["protein"]["sequence"] = "".join(sequence)
+                        break
+
+            # Featurize the motif-only data_j
+            target_j = parse_boltz_schema(name, data_j, ccd_lib, ccd_path, boltz_2=True)
+            batch_j, _ = get_batch(
+                target_j, ccd_path, ccd_lib, boltz_model_version=boltz_model_version, pocket_conditioning=pocket_conditioning,
+            )
+            batch_j = {key: value.unsqueeze(0).to(device) for key, value in batch_j.items()}
+            batches.append(batch_j)
+
+        # Apply the motif template merge to the main batch
+        # NOTE: motif_scaffolding_template must be defined/imported in model_utils.py
+        batch = motif_scaffolding_template(batch, batches, current_shifted_motifs)
+    # -------------------------------------
+
     # 5. Run prediction
     output = boltz_model.predict_step(
         batch,
@@ -575,6 +769,7 @@ def design_sequence(
     bias_AA="",
     temperature=0.02,
     return_logits=False,
+    fixed_residues="",
 ):
     """Runs the LigandMPNN (or SolubleMPNN) sequence design wrapper."""
     seq, logits = designer.run(
@@ -588,6 +783,7 @@ def design_sequence(
         extra_args={
             "--temperature": temperature,
             "--batch_size": 1,
+            "--fixed_residues": fixed_residues,
         },
     )
     if return_logits:
