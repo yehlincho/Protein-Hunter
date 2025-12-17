@@ -398,6 +398,7 @@ class ProteinHunter_Boltz:
                 boltz_model_version=a.boltz_model_version,
                 pocket_conditioning=pocket_conditioning,
             )
+            
             pdb_filename = f"{run_save_dir}/{a.name}_run_{run_id}_predicted_cycle_0.pdb"
             plddts = output["plddt"].detach().cpu().numpy()[0]
             save_pdb(structure, output["coords"], plddts, pdb_filename)
@@ -678,7 +679,7 @@ class ProteinHunter_Boltz:
             run_metrics["best_seq"] = best_seq
         else:
             run_metrics["best_iptm"] = float("nan")
-            run_metrics["best_cycle"] = None
+            run_metrics["best_cycxle"] = None
             run_metrics["best_plddt"] = float("nan")
             run_metrics["best_seq"] = None
 

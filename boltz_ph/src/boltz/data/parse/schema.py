@@ -1663,7 +1663,7 @@ def parse_boltz_schema(  # noqa: C901, PLR0915, PLR0912
                 moldir=mol_dir,
                 use_assembly=False,
                 compute_interfaces=False,
-                ignore_ligands=True,
+                # ignore_ligands=True,
             )
         else:
             parsed_template = parse_mmcif(
