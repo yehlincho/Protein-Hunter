@@ -1791,7 +1791,7 @@ def process_template_features(
     # Compute the offset
     template_features = []
     for template_id, (template_name, templates) in enumerate(name_to_templates.items()):
-    
+        
         row_tokens = []
         template_structure = data.templates[template_name]
         template_tokens = data.template_tokens[template_name]
@@ -1800,6 +1800,7 @@ def process_template_features(
             tmpl_chain_name_to_asym_id[chain["name"]] = chain["asym_id"]
         for template in templates:
             offset = template.template_st - template.query_st
+            
 
             # Get query and template tokens to map residues
             query_tokens = data.tokens
