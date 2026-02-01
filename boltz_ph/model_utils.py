@@ -49,6 +49,9 @@ from boltz.main import (
 from boltz.model.models.boltz1 import Boltz1
 from boltz.model.models.boltz2 import Boltz2
 
+import re
+from anarci import anarci
+
 warnings.filterwarnings("ignore", message=".*requires_grad=True.*")
 warnings.filterwarnings(
     "ignore",
@@ -57,6 +60,70 @@ warnings.filterwarnings(
 )
 
 alphabet = list[str]("XXARNDCQEGHILKMFPSTWYV-")
+
+IMGT_CDRS = {
+    "CDR1": (27, 38),
+    "CDR2": (56, 65),
+    "CDR3": (105, 117),
+}
+
+def extract_cdrs_from_sequence(sequence, cdr_def=IMGT_CDRS):
+    results = anarci([("seq1", sequence)], scheme="imgt")
+
+    
+    numbering = results[0][0][0][0]  
+
+    full_sequence = []
+    imgt_to_actual = {}
+    actual_pos = 0
+
+    for (pos, ins), aa in numbering:
+        if aa == "-":
+            continue
+
+        full_sequence.append(aa)
+
+        imgt_to_actual[(pos, ins)] = actual_pos
+        actual_pos += 1
+
+    full_sequence = "".join(full_sequence)
+
+    cdr_sequences = {}
+    cdr_positions = {}
+
+    for cdr, (start, end) in cdr_def.items():
+        seq = []
+        positions = []
+
+        for (pos, ins), aa in numbering:
+            if aa == "-":
+                continue
+            if start <= pos <= end:
+                seq.append(aa)
+                positions.append(imgt_to_actual[(pos, ins)])
+
+        cdr_sequences[cdr] = "".join(seq)
+        cdr_positions[cdr] = (min(positions), max(positions)) if positions else None
+
+    # Mask CDRs
+    cdr_positions_list = []
+    for k, v in cdr_positions.items():
+        print(f"{k}: {v}")
+        if v:
+            cdr_positions_list.extend(range(v[0], v[1] + 1))
+    
+
+    masked = list(full_sequence)
+    for pos in cdr_positions.values():
+        if pos:
+            for i in range(pos[0], pos[1] + 1):
+                masked[i] = "X"
+
+    masked_sequence = "".join(masked)
+
+    return full_sequence, masked_sequence, cdr_sequences,  cdr_positions_list   
+
+
 
 def get_cif(cif_code=""):
     """
@@ -169,10 +236,17 @@ def sample_seq(length: int, seq_type: str = "protein", exclude_P: bool = True, f
         return "".join(seq_list)
     elif seq_type == "dna":
         # return "".join(random.choices("ACGT", k=length))
-        return "N" * length
+        nas = "ACGT"
+        num_n = round(length * frac_X)
+        seq_list = ["N"] * num_n + random.choices(nas, k=length - num_n)
+        random.shuffle(seq_list)
+        return "".join(seq_list)
     elif seq_type == "rna":
-        # return "".join(random.choices("AUCG", k=length))
-        return "N" * length
+        nas = "AUCG"
+        num_n = round(length * frac_X)
+        seq_list = ["N"] * num_n + random.choices(nas, k=length - num_n)
+        random.shuffle(seq_list)
+        return "".join(seq_list)
 
 
 def extract_sequence_from_structure(pdb_path, chain_id):
@@ -194,7 +268,7 @@ def shallow_copy_tensor_dict(d):
     if isinstance(d, list):
         return [shallow_copy_tensor_dict(x) for x in d]
     if isinstance(d, torch.Tensor):
-        return d.detach().clone()
+        return d.detach().cpu().clone()
     return d
 
 
@@ -732,9 +806,7 @@ def run_prediction(
             batches.append(batch_j)
 
         # Apply the motif template merge to the main batch
-        # NOTE: motif_scaffolding_template must be defined/imported in model_utils.py
         batch = motif_scaffolding_template(batch, batches, current_shifted_motifs)
-    # -------------------------------------
 
     # 5. Run prediction
     output = boltz_model.predict_step(
@@ -768,8 +840,8 @@ def design_sequence(
     omit_AA="C",
     bias_AA="",
     temperature=0.02,
-    return_logits=False,
     fixed_residues="",
+    num_samples=1,
 ):
     """Runs the LigandMPNN (or SolubleMPNN) sequence design wrapper."""
     seq, logits = designer.run(
@@ -779,17 +851,15 @@ def design_sequence(
         chains_to_design=chains_to_design,
         bias_AA=bias_AA,
         omit_AA=omit_AA,
-        return_logits=return_logits,
+        num_samples=num_samples,
         extra_args={
             "--temperature": temperature,
-            "--batch_size": 1,
+            "--batch_size": num_samples,
             "--fixed_residues": fixed_residues,
         },
     )
-    if return_logits:
-        return seq, logits
 
-    return seq[0], logits
+    return seq, logits
 
 
 def plot_from_pdb(

@@ -27,11 +27,12 @@ def parse_args():
     )
     parser.add_argument("--num_designs", default=50, type=int)
     parser.add_argument("--num_cycles", default=5, type=int)
+    parser.add_argument("--num_mpnn_samples", default=1, type=int)
     parser.add_argument("--cyclic", action="store_true", default=False, help="Enable cyclic peptide design.")
     parser.add_argument("--min_protein_length", default=100, type=int)
     parser.add_argument("--max_protein_length", default=150, type=int)
     parser.add_argument("--seq", default="", type=str)
-    parser.add_argument("--binder_type", default="protein", choices=["protein", "dna", "rna"], type=str)
+    parser.add_argument("--binder_type", default="protein", choices=["antibody", "protein", "dna", "rna"], type=str)
     parser.add_argument("--refiner_mode", action="store_true", default=False)
     parser.add_argument(
         "--protein_seqs",
@@ -46,6 +47,7 @@ def parse_args():
         "--nucleic_type", default="dna", choices=["dna", "rna"], type=str
     )
     parser.add_argument("--nucleic_seq", default="", type=str)
+    parser.add_argument("--template_for_binder", action="store_true", default=False)
     parser.add_argument(
         "--template_path", default="", type=str
     )  #pdb code or path(s) to .cif/.pdb, multiple allowed separated by colon or comma
