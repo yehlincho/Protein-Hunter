@@ -73,10 +73,54 @@ Per-backend detail is in the [feature support matrix](#feature-support-matrix).
 
 ## 🚀 Quick Start
 
-### Option A — Native (conda, **2 envs — recommended**)
+### Option A — uv (Boltz + Chai, Linux x86_64)
+
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/), then:
 
 ```bash
-git clone https://github.com/yehlincho/Protein-Hunter.git
+git clone --branch beta https://github.com/yehlincho/Protein-Hunter.git
+cd Protein-Hunter
+bash setup_uv.sh
+source .venv/bin/activate
+export PROTEINHUNTER_PYTHON="$PWD/.venv/bin/python"
+python -m boltz_ph.design --help
+```
+
+`setup_uv.sh` creates a Python 3.11 environment from `uv.lock`, installs the
+Boltz/Chai stack with CUDA 12.1 PyTorch, verifies imports, and downloads standard
+MPNN/Boltz weights. It leaves existing conda environments alone.
+
+For CPU-only dependency and CLI checks:
+
+```bash
+bash setup_uv.sh --cpu --skip-weights
+```
+
+The equivalent package-only uv commands are:
+
+```bash
+uv sync --locked --extra design --extra cuda    # NVIDIA GPU
+# or: uv sync --locked --extra design --extra cpu
+```
+
+Use `--env /path/to/env` to choose another environment location, `--with-md` for
+LogMD/OpenMM, or `--with-rosetta` for PyRosetta. PyRosetta is installed separately;
+use `uv sync --inexact` if syncing again to retain it. Models and licensed weights
+are not stored in `uv.lock`.
+
+This profile pins the Chai fork used by ProteinHunter and a
+[pyHMMER ANARCI fork](https://github.com/cmoscy/ANARCI-pyhmmr) with bundled HMM data.
+Antibody numbering does not require a separate `hmmscan` binary in this profile.
+Supply ABMPNN weights for antibody redesign as described below.
+
+AF3 and ESMFold2 retain their separate environments (`setup_af3.sh` and
+`setup_esmfold2.sh`). Pass `--validate_with none` for Boltz/Chai design until an
+AF3 validation environment is ready; automatic validation otherwise defaults to AF3.
+
+### Option B — Conda (Boltz/Chai + AF3)
+
+```bash
+git clone --branch beta https://github.com/yehlincho/Protein-Hunter.git
 cd Protein-Hunter
 
 # 1) main design env: Boltz-2 + Chai-1 + LigandMPNN + PyRosetta + ANARCI
@@ -103,7 +147,7 @@ this keeps a boltz/chai upgrade from breaking AF3 and vice-versa.
 > default). For local MSA: `cd af3_ph/alphafold3 && ./fetch_databases.sh`.
 > AF3 weights must be requested from Google DeepMind — place at `af3_ph/alphafold3/models/`.
 
-### Option B — Docker
+### Option C — Docker
 
 ```bash
 # Build image (~15 min on first run)

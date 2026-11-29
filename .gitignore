@@ -62,3 +62,7 @@ archive/
 # Protenix is kept local while its release is deferred.
 protenix_ph/
 *protenix*
+
+# uv environments (the dependency lockfile is committed)
+.venv/
+.venv-*/

@@ -7,10 +7,56 @@ name = "proteinhunter"
 version = "0.1.0"
 requires-python = ">=3.10,<3.13"
 description = "Protein Hunter — computational protein binder design pipeline"
-# Runtime deps are managed by setup.sh / environment.yml / Docker.
-# This pyproject.toml exists so `pip install -e .` makes all local packages
-# importable from anywhere (scripts/, Docker, etc.) without PYTHONPATH hacks.
+# Backend dependencies are opt-in so AF3/ESMFold2 can retain isolated stacks.
+# Use uv sync --extra design with either --extra cuda or --extra cpu.
 dependencies = []
+
+# The design extra installs the shared Boltz/Chai stack. AF3 and ESMFold2
+# retain their separate environments and setup scripts.
+[project.optional-dependencies]
+design = [
+    "boltz==2.2.1",
+    "chai-lab @ git+https://github.com/sokrypton/chai-lab.git@e0b45d4786bf4e64309ab86b67c87971b6998775",
+    "torch==2.5.1",
+    "numpy>=1.26,<2",
+    "prody>=2.6,<3",
+    "anarci @ git+https://github.com/cmoscy/ANARCI-pyhmmr.git@fd6fbdf5b0ea54adbdc0acf2977edbdbf7d5999a",
+    "matplotlib",
+    "seaborn",
+    "ml-collections",
+    "py3Dmol",
+    "py2Dmol",
+    "pypdb",
+    "flask>=3",
+    "typing-inspect",
+    "typeguard",
+    "mypy-extensions",
+]
+md = ["logmd==0.1.45", "openmm==8.3.1"]
+cpu = ["torch==2.5.1"]
+cuda = ["torch==2.5.1"]
+
+[tool.uv]
+required-version = ">=0.8.13"
+conflicts = [[{ extra = "cpu" }, { extra = "cuda" }]]
+environments = ["sys_platform == 'linux' and platform_machine == 'x86_64'"]
+
+[tool.uv.sources]
+boltz = { path = "boltz_ph", editable = true }
+torch = [
+    { index = "pytorch-cpu", extra = "cpu" },
+    { index = "pytorch-cu121", extra = "cuda" },
+]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[[tool.uv.index]]
+name = "pytorch-cu121"
+url = "https://download.pytorch.org/whl/cu121"
+explicit = true
 
 [tool.setuptools.packages.find]
 where = ["."]
