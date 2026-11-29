@@ -166,7 +166,7 @@ def score_2f(val_df, designs_csv, ccd):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--panels", default="2F")
-    ap.add_argument("--generators", default="boltz,af3,of3,protenix,chai,esmfold2")
+    ap.add_argument("--generators", default="boltz,af3,of3,chai,esmfold2")
     ap.add_argument("--percent-x", default="100,70")
     ap.add_argument("--gpu", type=int, default=0)
     ap.add_argument("--num-recycles", type=int, default=10)

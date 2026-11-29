@@ -24,9 +24,9 @@ backends, with a second independent model re-scoring whatever passes.
 
 | | Supported on |
 |---|---|
-| **De-novo protein binders** | all six backends |
-| **Antibody CDR redesign** — VHH *and* scFv, format auto-detected by ANARCI (IMGT numbering, framework fixed) | boltz, chai, af3, esmfold2, protenix |
-| **DNA / RNA binders** (`--binder_type dna\|rna`, NAMPNN) | boltz, af3, esmfold2, protenix, of3 |
+| **De-novo protein binders** | all five backends |
+| **Antibody CDR redesign** — VHH *and* scFv, format auto-detected by ANARCI (IMGT numbering, framework fixed) | boltz, chai, af3, esmfold2 |
+| **DNA / RNA binders** (`--binder_type dna\|rna`, NAMPNN) | boltz, af3, esmfold2, of3 |
 | **Cyclic peptide binders** (`--cyclic`) | boltz, chai |
 | **Motif scaffolding** (`--motif_scaffolding`) | boltz |
 | **Dual-target / bispecific binders** — one sequence that binds A *and* B | esmfold2 (`dual_target.py`, `dual_bispecific.py`) |
@@ -34,10 +34,9 @@ backends, with a second independent model re-scoring whatever passes.
 **What you can design *against***: a protein monomer, a multimer (`:`-separated chains), a
 small molecule (CCD code or SMILES), a DNA or RNA strand, or a structural template — plus
 contact/pocket conditioning on named target residues (full pocket potential on boltz; a
-contact-rejection filter on esmfold2/protenix).
+contact-rejection filter on esmfold2).
 
-**Folding backends**: Boltz-2, AlphaFold 3, Chai-1, ESMFold2 (+ESMFold2-Fast), OpenFold3,
-Protenix. AlphaFold 2 / ColabFold is available as a validator.
+**Folding backends**: Boltz-2, AlphaFold 3, Chai-1, ESMFold2 (+ESMFold2-Fast), OpenFold3. AlphaFold 2 / ColabFold is available as a validator.
 
 **Cross-validation**: design with one model, re-score with another (`--validate_with`). Every
 backend defaults to validating with AF3 — except `af3_ph`, which validates with Boltz, since
@@ -130,10 +129,9 @@ opt-in backends. Every setup script is idempotent and self-documents its prerequ
 | **`proteinhunter`** | `bash setup_proteinhunter.sh` | Boltz-2, Chai-1, LigandMPNN, PyRosetta, ANARCI | Boltz weights auto to `~/.boltz`; Chai ESM2 auto |
 | **`af3`** | `bash setup_af3.sh` | AlphaFold 3 (+ PyRosetta) | clones AF3 source; **you provide AF3 weights** (licensed) — see [af3_ph/INSTALL.md](af3_ph/INSTALL.md) |
 | **`esmfold2`** | `bash setup_esmfold2.sh` | ESMFold2 (+ ESMFold2-Fast), LigandMPNN, ANARCI | ESMC-6B (~24 GB) persists in `~/esmfold2_weights` (survives cache cleanups) |
-| **`protenix`** | `bash setup_protenix.sh` | Protenix (ByteDance AF3 reproduction) | weights auto-download (~few GB) on first fold |
 | **`pymol_env`** | `conda create -n pymol_env -c conda-forge pymol-open-source` | headless structure rendering (figures) | used by the figure/render helpers, not design |
 
-> **Repo-local envs:** `af3`, `esmfold2`, `protenix` are created under `.conda/envs/<name>`
+> **Repo-local envs:** `af3`, `esmfold2` are created under `.conda/envs/<name>`
 > (repo dir). `proteinhunter` and `pymol_env` live in `~/.conda/envs`. The pipelines locate
 > sibling envs automatically (override with `$BOLTZ_PYTHON` / `$AF3_PYTHON`).
 
@@ -148,26 +146,24 @@ python boltz_ph/run_example.py        # smoke test
 ```bash
 bash setup_af3.sh                     # AlphaFold3 (place licensed weights per INSTALL.md)
 bash setup_esmfold2.sh                # ESMFold2 (fastest oracle; ~30 GB disk for ESMC)
-bash setup_protenix.sh               # Protenix
 ```
 
 ### Which backends provide what
 
-| | `proteinhunter` | `af3` | `esmfold2` | `protenix` | Docker |
-|---|---|---|---|---|---|
-| Boltz-2 design | ✅ | — | — | — | ✅ |
-| Chai-1 design | ✅ | — | — | — | ✅ |
-| AF3 design | — | ✅ | — | — | ❌ (native) |
-| ESMFold2 design | — | — | ✅ | — | ❌ (native) |
-| Protenix design / fold | — | — | — | ✅ | ❌ (native) |
-| PyRosetta metrics | ✅ | ✅ | — | — | — |
-| Cross-validation | ✅ auto | ✅ auto | ✅ auto | ✅ auto | Boltz/Chai only |
+| | `proteinhunter` | `af3` | `esmfold2` | Docker |
+|---|---|---|---|---|
+| Boltz-2 design | ✅ | — | — | ✅ |
+| Chai-1 design | ✅ | — | — | ✅ |
+| AF3 design | — | ✅ | — | ❌ (native) |
+| ESMFold2 design | — | — | ✅ | ❌ (native) |
+| PyRosetta metrics | ✅ | ✅ | — | — |
+| Cross-validation | ✅ auto | ✅ auto | ✅ auto | Boltz/Chai only |
 
 > **OpenFold3** (`of3_ph`) has no setup script and no env here — `pip install openfold3 &&
 > setup_openfold` into an env of your own. It also has no `--validate_with` hook; validate its
 > output by calling `validation/run_validation.py` directly.
 
-**Disk:** budget ~30 GB free for ESMFold2 (ESMC) and ~15 GB for Protenix/AF3 weights. Clear
+**Disk:** budget ~30 GB free for ESMFold2 (ESMC) and ~15 GB for AF3 weights. Clear
 `~/.conda/pkgs` and pip caches when tight — **not** the persisted weight dirs.
 
 **Cross-validation is automatic** — when a design passes the iPTM threshold the pipeline calls
@@ -177,47 +173,44 @@ the validator's env via `conda run --prefix .conda/envs/<env>` without you switc
 
 ## Design Pipelines
 
-Six independent pipelines share the same output structure and cross-validate each other.
+Five independent pipelines share the same output structure and cross-validate each other.
 | Pipeline | Model | Entry point | Example script |
 |----------|-------|-------------|----------------|
 | **boltz_ph** | Boltz-2 | `boltz_ph/design.py` | `python boltz_ph/run_example.py` |
 | **chai_ph** | Chai-1 | `chai_ph/design.py` | `python chai_ph/run_example.py` |
 | **af3_ph** | AlphaFold 3 | `af3_ph/designer.py` | `conda run --prefix .conda/envs/af3 ... python af3_ph/run_example.py` (native only) |
 | **esmfold2_ph** | ESMFold2 | `python -m esmfold2_ph.designer` | `python esmfold2_ph/run_example.py` |
-| **protenix_ph** | Protenix | `python protenix_ph/designer.py` | — (inherits the esmfold2 loop verbatim) |
 | **of3_ph** | OpenFold3 | `python of3_ph/designer.py` | `python scripts/run_of3_pdl1.py` |
 
 Each `run_example.py` covers all modalities for that pipeline with recommended defaults. See `scripts/run_pdl1_e2e.py` for a combined script running the Boltz/Chai/AF3 trio.
 
-> `protenix_ph` subclasses `esmfold2_ph.pipeline.ProteinHunter_ESMFold2` and overrides only the
-> folder and the metric reader, so the two share one design loop by construction.
 > `of3_ph` has no setup script and no conda env in this repo — install it yourself with
 > `pip install openfold3 && setup_openfold`.
 
 ### Feature support matrix
 
-| Feature | boltz_ph | chai_ph | af3_ph | esmfold2_ph | protenix_ph | of3_ph |
-|---|:---:|:---:|:---:|:---:|:---:|:---:|
-| De-novo protein binder | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Refine existing binder | ✅ `--seq` | ✅ `--seq` | ✅ `--binder-sequence` | ✅ `--seq` | ✅ `--seq` | ✅ `--binder-sequence` |
-| **Antibody CDR redesign** (VHH + scFv) | ✅ | ✅ | ✅ | ✅ | ✅ | — |
-| Multimer target (`:`-separated) | ✅ | — | ✅ | ✅ | ✅ | ✅ |
-| Small-molecule / ligand | ✅ | SMILES only | ✅ | ✅ | ✅ | ✅ |
-| RNA / DNA target (`--nucleic_seq`) | ✅ | — | ✅ | ✅ | ✅ | ✅ |
-| RNA / DNA **binder** (`--binder_type rna\|dna`) | ✅ | — | ✅ | ✅ | ✅ | ✅ |
-| Contact / pocket conditioning | ✅ pocket potential | — | — | filter only | filter only | — |
-| Cyclic peptide | ✅ | ✅ | — | — | — | — |
-| Motif scaffolding | ✅ | — | — | — | — | — |
-| Structural template | ✅ | ✅ `--target_pdb` | ✅ | ✅ | ✅ | — |
-| Built-in `--validate_with` | ✅ | ✅ | ✅ | ✅ | ✅ | — |
-| Target MSA | `--msa_mode` (default `mmseqs`) | single-seq | `--protein-msa` (default off) | single-seq | on by default (`--no_msa` disables) | `--protein-msa` (default off) |
-| Relative fold speed (A100, 114-mer) | ~12 s | not measured | ~16 s (+compile) | **~3 s (fast: ~2.4 s)** | not measured | not measured |
+| Feature | boltz_ph | chai_ph | af3_ph | esmfold2_ph | of3_ph |
+|---|:---:|:---:|:---:|:---:|:---:|
+| De-novo protein binder | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Refine existing binder | ✅ `--seq` | ✅ `--seq` | ✅ `--binder-sequence` | ✅ `--seq` | ✅ `--binder-sequence` |
+| **Antibody CDR redesign** (VHH + scFv) | ✅ | ✅ | ✅ | ✅ | — |
+| Multimer target (`:`-separated) | ✅ | — | ✅ | ✅ | ✅ |
+| Small-molecule / ligand | ✅ | SMILES only | ✅ | ✅ | ✅ |
+| RNA / DNA target (`--nucleic_seq`) | ✅ | — | ✅ | ✅ | ✅ |
+| RNA / DNA **binder** (`--binder_type rna\|dna`) | ✅ | — | ✅ | ✅ | ✅ |
+| Contact / pocket conditioning | ✅ pocket potential | — | — | filter only | — |
+| Cyclic peptide | ✅ | ✅ | — | — | — |
+| Motif scaffolding | ✅ | — | — | — | — |
+| Structural template | ✅ | ✅ `--target_pdb` | ✅ | ✅ | — |
+| Built-in `--validate_with` | ✅ | ✅ | ✅ | ✅ | — |
+| Target MSA | `--msa_mode` (default `mmseqs`) | single-seq | `--protein-msa` (default off) | single-seq | `--protein-msa` (default off) |
+| Relative fold speed (A100, 114-mer) | ~12 s | not measured | ~16 s (+compile) | **~3 s (fast: ~2.4 s)** | not measured |
 
 ESMFold2 is the fastest oracle (single-sequence, no MSA search) — full benchmark in `results/speed_check/speed_check.md`.
 
 **Reading the matrix.** *Contact conditioning* is not one feature: boltz feeds
-`--contact_residues` into a Boltz pocket potential that steers the fold, while esmfold2 and
-protenix only **reject and retry** designs whose binder misses the named residues
+`--contact_residues` into a Boltz pocket potential that steers the fold, while esmfold2
+only **reject and retry** designs whose binder misses the named residues
 (`--no_contact_filter` turns that off). chai, af3 and of3 expose no contact flag at all.
 *Target MSA* describes the **design** loop — chai folds with an empty MSA and only builds one
 when it hands designs to the AF3 validator.
@@ -636,7 +629,6 @@ Designs that pass the ipTM threshold are automatically re-predicted by a second 
 | `chai_ph` | **AlphaFold 3** | `none` / `af3` / `af2` / `boltz` / `chai` |
 | `af3_ph` | **Boltz-2** (self-validation would be meaningless) | `none` / `boltz` / `chai` / `af2` |
 | `esmfold2_ph` | **AlphaFold 3** | `none` / `esmfold2` / `af3` / `af2` / `boltz` / `chai` |
-| `protenix_ph` | **AlphaFold 3** | `none` / `protenix` / `esmfold2` / `af3` / `af2` / `boltz` / `chai` |
 | `of3_ph` | — | no built-in validation hook; run `validation/run_validation.py` yourself |
 
 Add `--validate_with none` to skip validation entirely. Note: ESMFold2's ipSAE runs on a
@@ -644,7 +636,7 @@ more optimistic scale than AF3/Boltz (its PAE is low) — compare within a model
 
 ### Standalone validator — `validation/run_validation.py`
 
-`--mode` picks the predictor: `chai`, `boltz`, `af3`, `af2`, `esmfold2` or `protenix`
+`--mode` picks the predictor: `chai`, `boltz`, `af3`, `af2`, `esmfold2`
 (`cross` is listed but unavailable — `validation/cross_validator.py` is missing).
 
 | Flag | Default | Meaning |
@@ -712,7 +704,7 @@ conda run -n proteinhunter python campaigns/aiproteins/run_band3_rosetta_metrics
 
 `utils/msa_cache.py` caches ColabFold/MMseqs2 alignments **across runs, keyed on the query
 sequence** — so a second campaign against the same target skips the search instead of
-re-deriving it. (Measured on Protenix: 747 s live → 100 s cached, identical pLDDT/pTM.)
+re-deriving it.
 
 **It is on by default**, at `~/.cache/proteinhunter/msa`. One file per sequence hash
 (`<sha256[:32]>.a3m`) written by atomic rename, so the parallel design arms `gensup.sh` keeps
@@ -753,7 +745,7 @@ results_af3/
 results_chai/
 └── <jobname>/                     # --jobname PDL1_binder
 
-results_esmfold2/  results_protenix/
+results_esmfold2/
 └── <name>/                        # --name PDL1_binder (override with --save_dir)
 ```
 

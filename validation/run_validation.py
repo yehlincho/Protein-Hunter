@@ -44,7 +44,6 @@ from validation import (
     AF3Validator,
     AF2Validator,
     ESMFold2Validator,
-    ProtenixValidator,
 )
 
 try:
@@ -378,71 +377,6 @@ def run_esmfold2_validation(args):
         validator.cleanup()
 
 
-def run_protenix_validation(args):
-    """Run Protenix validation."""
-    print("\n" + "="*60)
-    print("Running Protenix Validation")
-    print("="*60)
-
-    run_dir = get_run_dir(args.output_dir, "protenix")
-
-    if args.input_csv:
-        input_data = ValidationInput.from_csv(
-            args.input_csv,
-            target_seq=args.target_sequence,
-            ligand_smiles=args.ligand_smiles,
-            ligand_ccd=args.ligand_ccd,
-        )
-    elif args.design_output_dir:
-        input_data = ValidationInput.from_design_output(
-            args.design_output_dir,
-            target_seq=args.target_sequence,
-            ligand_smiles=args.ligand_smiles,
-            ligand_ccd=args.ligand_ccd,
-        )
-    else:
-        raise ValueError("Either --input-csv or --design-output-dir required")
-
-    print(f"Loaded {len(input_data.binder_sequences)} sequences")
-    print(f"Output: {run_dir}")
-
-    # Protenix takes a boolean use_msa rather than a mode string: "single" means fold the
-    # complex with no MSA, anything else (mmseqs / an .a3m path) means run Protenix's own
-    # MSA search. A precomputed .a3m cannot be injected through this path, so warn instead
-    # of silently ignoring it.
-    use_msa = str(args.msa_mode).lower() != "single"
-    if use_msa and str(args.msa_mode).lower() != "mmseqs":
-        print(f"Warning: Protenix cannot consume a precomputed MSA ({args.msa_mode}); "
-              f"running its own MSA search instead.")
-
-    validator = ProtenixValidator(
-        output_dir=str(run_dir),
-        device=args.device,
-        use_msa=use_msa,
-        step=args.num_diffusion_steps,
-        cycle=args.num_recycles,
-        msa_binder=getattr(args, "msa_binder", False),
-        include_rosetta_metrics=args.include_rosetta_metrics,
-    )
-
-    try:
-        results = validator.validate_batch(
-            input_data,
-            iptm_threshold=args.iptm_threshold,
-            ipsae_threshold=args.ipsae_threshold,
-            plddt_threshold=args.plddt_threshold,
-            apo_rmsd_threshold=args.apo_rmsd_threshold,
-        )
-        print("\n" + "="*60)
-        print("Results Summary")
-        print("="*60)
-        for r in results:
-            iptm_str = f"{r.iptm:.3f}" if r.iptm is not None else "N/A"
-            plddt_str = f"{r.plddt:.3f}" if r.plddt is not None else "N/A"
-            print(f"{r.binder_id}: iPTM={iptm_str}, pLDDT={plddt_str}")
-        print(f"\nResults saved to: {run_dir}/protenix_validation_results.csv")
-    finally:
-        validator.cleanup()
 
 
 def run_cross_validation(args):
@@ -504,8 +438,8 @@ def main():
     
     # Mode selection
     parser.add_argument("--mode", type=str, required=True,
-                       choices=["chai", "boltz", "af3", "af2", "esmfold2", "protenix", "cross"],
-                       help="Validation mode: chai, boltz, af3, af2, esmfold2, protenix "
+                       choices=["chai", "boltz", "af3", "af2", "esmfold2", "cross"],
+                       help="Validation mode: chai, boltz, af3, af2, esmfold2 "
                             "(cross is unavailable - validation/cross_validator.py is missing)")
     
     # Input options (one required)
@@ -541,7 +475,7 @@ def main():
                        help="Also generate an MSA for the binder chain A (AF3 default behavior; "
                             "REQUIRED for antibodies, whose framework has evolutionary homologs — "
                             "an antibody scored single-sequence reads as a failed binder). "
-                            "Implemented for --mode af3 / boltz / protenix; af2 already MSAs every "
+                            "Implemented for --mode af3 / boltz; af2 already MSAs every "
                             "chain (needs --msa-mode mmseqs); chai refuses it and esmfold2 ignores "
                             "it with a warning (neither consumes an MSA).")
     parser.add_argument("--binder-template-path", type=str, default=None,
@@ -607,14 +541,12 @@ def main():
         run_af2_validation(args)
     elif args.mode == "esmfold2":
         run_esmfold2_validation(args)
-    elif args.mode == "protenix":
-        run_protenix_validation(args)
     elif args.mode == "cross":
         if CrossValidator is None or CrossValidationConfig is None:
             parser_error = ("--mode cross is unavailable: validation/cross_validator.py "
                             "is missing from this checkout (only a stale .pyc remains). "
                             "Run each model separately with --mode {boltz,af3,chai,af2,"
-                            "esmfold2,protenix} and compare the resulting CSVs.")
+                            "esmfold2} and compare the resulting CSVs.")
             raise SystemExit(parser_error)
         run_cross_validation(args)
 

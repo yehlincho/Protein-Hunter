@@ -18,7 +18,7 @@ OUT="${FIG2_OUT:-/ssd/yehlin/fig2_benchmark}"
 GEN_GPUS="${GEN_GPUS:-0,1,2,4}"        # generation (GPU 3 is the T1000: never used)
 VAL_GPU="${VAL_GPU:-0}"                    # AF3 validation
 PANELS="${PANELS:-2F,2C,2A}"
-GENERATORS="${GENERATORS:-boltz,of3,protenix,af3,chai}"
+GENERATORS="${GENERATORS:-boltz,of3,af3,chai}"
 PX="${PX:-100,70}"
 MAX_PASSES="${MAX_PASSES:-6}"
 ND="${ND:-2F=10,2C=4,2A=3}"     # per-panel design counts; 2F=40 is the paper protocol

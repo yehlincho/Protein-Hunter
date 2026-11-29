@@ -1793,7 +1793,7 @@ def _run_validation(args):
     # iPTM (cAb-Lys3 measured 0.18 single-seq -> 0.83 with a binder MSA). Only sent to
     # validators that implement it.
     if getattr(args, 'binder_type', 'protein') == 'antibody' and \
-            args.validate_with in ('af3', 'boltz', 'protenix'):
+            args.validate_with in ('af3', 'boltz'):
         cmd.append('--msa-binder')
     print(f"\n{'='*50}\nRunning {args.validate_with} validation...\n{'='*50}")
     _sp.run(cmd, check=True)

@@ -1589,7 +1589,7 @@ class ProteinHunter_Boltz:
         # Antibodies: give the binder (antibody) chain an MSA too — matches AF3's
         # default and is required for meaningful af3 antibody-antigen scoring.
         # (single-seq binder is correct only for de novo designs.)
-        if a.binder_type == "antibody" and a.validate_with in ("af3", "boltz", "protenix"):
+        if a.binder_type == "antibody" and a.validate_with in ("af3", "boltz"):
             cmd.append("--msa-binder")
         env = os.environ.copy()
         if a.validate_with == "af3":

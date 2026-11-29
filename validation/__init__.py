@@ -4,4 +4,3 @@ from validation.chai_validator import ChaiValidator
 from validation.af3_validator import AF3Validator
 from validation.af2_validator import AF2Validator
 from validation.esmfold2_validator import ESMFold2Validator
-from validation.protenix_validator import ProtenixValidator

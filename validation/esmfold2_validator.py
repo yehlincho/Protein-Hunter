@@ -78,7 +78,7 @@ class ESMFold2Validator(BaseValidator):
                 "  ⚠️  ESMFold2Validator: --msa-binder IGNORED — ESMFold2 is a "
                 "single-sequence folder and consumes no MSA for any chain. An antibody "
                 "scored here gets no framework evolutionary signal; cross-validate with "
-                "--mode af3 (or boltz/protenix) before trusting the number."
+                "--mode af3 (or boltz) before trusting the number."
             )
         self.model_id = model_id
         self.num_loops = num_loops

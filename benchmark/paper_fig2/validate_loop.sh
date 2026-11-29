@@ -22,7 +22,7 @@ export XLA_PYTHON_CLIENT_MEM_FRACTION=.35
 OUT="${FIG2_OUT:-/ssd/yehlin/fig2_benchmark}"
 VAL_GPU="${VAL_GPU:-0}"
 PANELS="${PANELS:-2F,2A,2C}"
-GENERATORS="${GENERATORS:-boltz,of3,protenix,af3,chai}"
+GENERATORS="${GENERATORS:-boltz,of3,af3,chai}"
 PX="${PX:-100,70}"
 EVERY="${EVERY:-3000}"      # ~50 min between sweeps
 

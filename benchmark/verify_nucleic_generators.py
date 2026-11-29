@@ -236,57 +236,6 @@ else:
         sys.argv = old
 
 
-# =================================================================  protenix_ph
-print("\n=== protenix_ph ===")
-mod, err = try_import("protenix_ph.folding")
-if err:
-    rec("protenix_ph", "import folding", "SKIP", err)
-else:
-    F = mod.ProtenixFolder
-    stub = types.SimpleNamespace(stub_binder_msa=False, use_msa=False,
-                                 precomputed_msa_dirs={}, use_rna_msa=False, msa_cache={})
-    for bt, key in (("dna", "dnaSequence"), ("rna", "rnaSequence")):
-        try:
-            out = F._to_protenix_json(stub, [["ACGT", "A", bt, {}], ["MKV", "B", "protein", {}]], "n")
-            seqs = out[0]["sequences"] if isinstance(out, list) and "sequences" in out[0] else out
-            got = list(seqs[0])[0]
-            rec("protenix_ph", f"entity type {bt}", "PASS" if got == key else "BROKEN", got)
-        except Exception as e:  # noqa: BLE001
-            rec("protenix_ph", f"entity type {bt}", "SKIP", f"{type(e).__name__}: {e}")
-
-mod, err = try_import("protenix_ph.pipeline")
-if err:
-    rec("protenix_ph", "import pipeline", "SKIP", err)
-else:
-    P = mod.ProteinHunter_Protenix
-    base, _ = try_import("esmfold2_ph.pipeline")
-    inherits = issubclass(P, base.ProteinHunter_ESMFold2)
-    rec("protenix_ph", "inherits esmfold2 loop", "PASS" if inherits else "BROKEN",
-        "nucleic plumbing is inherited verbatim")
-    for bt in ("dna", "rna"):
-        stub = types.SimpleNamespace(args=types.SimpleNamespace(binder_type=bt, mpnn_model="auto"))
-        rec("protenix_ph", f"mpnn selection {bt}",
-            "PASS" if P._mpnn_model_type(stub) == "na_mpnn" else "BROKEN",
-            P._mpnn_model_type(stub))
-
-mod, err = try_import("protenix_ph.designer")
-if err:
-    rec("protenix_ph", "import designer", "SKIP", err)
-else:
-    for bt in ("dna", "rna"):
-        old = sys.argv
-        sys.argv = ["x", "--binder_type", bt]
-        try:
-            fn = getattr(mod, "parse_args", None) or getattr(mod, "parse_arguments")
-            a = fn()
-            rec("protenix_ph", f"--binder_type {bt}", "PASS", "")
-        except SystemExit as e:
-            rec("protenix_ph", f"--binder_type {bt}", "BROKEN", f"SystemExit {e.code}")
-        except Exception as e:  # noqa: BLE001
-            rec("protenix_ph", f"--binder_type {bt}", "SKIP", f"{type(e).__name__}: {e}")
-        sys.argv = old
-
-
 # ===================================================================  boltz_ph
 print("\n=== boltz_ph ===")
 mod, err = try_import("boltz_ph.model_utils")

@@ -164,18 +164,18 @@ try:
             f.write(_PDB)
         wrapper = LigandMPNNWrapper(os.path.join(ROOT, "LigandMPNN", "run.py"))
 
-        # --- esmfold2_ph / protenix_ph share this design_sequence ---
+        # --- esmfold2_ph share this design_sequence ---
         from esmfold2_ph.model_utils import design_sequence as esm_design
         cmd = capture_mpnn_cmd(lambda: esm_design(
             wrapper, "abmpnn", pdb, chains_to_design="A",
             fixed_residues="A1 A2 A3", num_samples=1))
-        check("esmfold2_ph/protenix_ph: '--fixed_residues' in argv",
+        check("esmfold2_ph: '--fixed_residues' in argv",
               cmd is not None and "--fixed_residues" in cmd)
-        check("esmfold2_ph/protenix_ph: value is the framework spec",
+        check("esmfold2_ph: value is the framework spec",
               cmd is not None and cmd[cmd.index("--fixed_residues") + 1] == "A1 A2 A3")
-        check("esmfold2_ph/protenix_ph: abmpnn -> abmpnn.pt checkpoint",
+        check("esmfold2_ph: abmpnn -> abmpnn.pt checkpoint",
               cmd is not None and any(str(c).endswith("abmpnn.pt") for c in cmd))
-        check("esmfold2_ph/protenix_ph: abmpnn runs the protein_mpnn architecture",
+        check("esmfold2_ph: abmpnn runs the protein_mpnn architecture",
               cmd is not None and cmd[cmd.index("--model_type") + 1] == "protein_mpnn")
 
         # --- boltz_ph / boltz_ph_atp share this design_sequence ---
@@ -209,7 +209,7 @@ class _Args:
         self.__dict__.update(kw)
 
 
-# esmfold2_ph / protenix_ph: real, callable selection logic.
+# esmfold2_ph: real, callable selection logic.
 try:
     from esmfold2_ph.pipeline import ProteinHunter_ESMFold2
     sel = ProteinHunter_ESMFold2._mpnn_model_type
@@ -222,15 +222,12 @@ try:
     got = stub("antibody")
     check("esmfold2_ph: binder_type=antibody, --mpnn_model auto -> abmpnn",
           got == "abmpnn", got)
-    check("protenix_ph: inherits the same _mpnn_model_type (no override)",
-          "_mpnn_model_type" not in __import__(
-              "protenix_ph.pipeline", fromlist=["x"]).ProteinHunter_Protenix.__dict__)
     got = stub("protein")
     check("esmfold2_ph: binder_type=protein stays soluble_mpnn", got == "soluble_mpnn", got)
     got = stub("antibody", mpnn_model="soluble_mpnn")
     check("esmfold2_ph: explicit --mpnn_model still wins", got == "soluble_mpnn", got)
 except Exception as e:
-    skip("esmfold2_ph/protenix_ph MPNN selection", f"{type(e).__name__}: {str(e)[:100]}")
+    skip("esmfold2_ph MPNN selection", f"{type(e).__name__}: {str(e)[:100]}")
 
 # boltz_ph / boltz_ph_atp / chai_ph / af3_ph build the choice inline inside a long
 # method, so assert on the source of the antibody branch.
@@ -284,9 +281,6 @@ for name, path, detector, wiring in FIXED_WIRING:
     check(f"{name}: no bare 'fixed_residues' key in an *_extra_args dict",
           re.search(r'extra_args\[\s*[\'"]fixed_residues[\'"]\s*\]', text) is None)
 
-# protenix_ph inherits esmfold2_ph's whole design cycle.
-check("protenix_ph: inherits esmfold2_ph's CDR/fixed-residue cycle (no override)",
-      "_run_design_cycle" not in src("protenix_ph/pipeline.py"))
 
 
 # ========================================================= (c) binder MSA requests
@@ -303,27 +297,23 @@ check("af3_ph: --msa-binder flag exists", '"--msa-binder", "--msa_binder"' in af
 check("af3_ph: framework MSA searched on the native full antibody sequence",
       "process_msa(binder_chain, full_seq, ab_msa_dir)" in af3_src)
 
-ptx_src = src("protenix_ph/pipeline.py")
-check("protenix_ph: binder MSA stub switched OFF for antibodies",
-      re.search(r'stub_binder_msa=\(getattr\(a,\s*"binder_type",\s*"protein"\)\s*!=\s*"antibody"\)',
-                ptx_src) is not None)
 
 for name, path in [("esmfold2_ph", "esmfold2_ph/pipeline.py"), ("chai_ph", "chai_ph/pipeline.py")]:
     check(f"{name}: single-sequence folder at design time (no MSA input) — documented, not fixed",
-          True, "ESMFold2/Chai consume no MSA; cross-validate with af3/boltz/protenix")
+          True, "ESMFold2/Chai consume no MSA; cross-validate with af3/boltz")
 
 # Every generator must forward --msa-binder to the validators that implement it.
 HANDOFFS = [
     ("boltz_ph", "boltz_ph/pipeline.py"),
-    ("esmfold2_ph/protenix_ph", "esmfold2_ph/pipeline.py"),
+    ("esmfold2_ph", "esmfold2_ph/pipeline.py"),
     ("chai_ph", "chai_ph/pipeline.py"),
     ("af3_ph", "af3_ph/designer.py"),
 ]
 for name, path in HANDOFFS:
     text = src(path)
-    check(f"{name}: forwards --msa-binder to af3/boltz/protenix validation",
+    check(f"{name}: forwards --msa-binder to af3/boltz validation",
           re.search(r'"--msa-binder"|\'--msa-binder\'', text) is not None
-          and re.search(r'\("af3",\s*"boltz",\s*"protenix"\)|\(\'af3\',\s*\'boltz\',\s*\'protenix\'\)',
+          and re.search(r'\("af3",\s*"boltz"\)|\(\'af3\',\s*\'boltz\'\)',
                         text) is not None, path)
 
 
@@ -334,7 +324,7 @@ from validation import run_validation as RV
 check("run_validation.py: --msa-binder is a CLI flag", "--msa-binder" in src("validation/run_validation.py"))
 rv_src = src("validation/run_validation.py")
 for mode in ["ChaiValidator", "BoltzValidator", "AF3Validator", "AF2Validator",
-             "ESMFold2Validator", "ProtenixValidator"]:
+             "ESMFold2Validator"]:
     # the constructor call ends at the first line that is just whitespace + ")"
     block = ""
     if f"validator = {mode}(" in rv_src:
@@ -359,15 +349,6 @@ with tempfile.TemporaryDirectory() as td:
     except Exception as e:
         skip("BoltzValidator msa_binder", f"{type(e).__name__}: {str(e)[:100]}")
 
-    # Protenix: implements it by turning the single-seq binder stub off.
-    try:
-        from validation.protenix_validator import ProtenixValidator
-        v = ProtenixValidator(output_dir=os.path.join(td, "p"), msa_binder=True)
-        check("ProtenixValidator: accepts msa_binder", v.msa_binder is True)
-        check("ProtenixValidator: msa_binder disables the single-seq binder stub",
-              "stub_binder_msa=not self.msa_binder" in src("validation/protenix_validator.py"))
-    except Exception as e:
-        skip("ProtenixValidator msa_binder", f"{type(e).__name__}: {str(e)[:100]}")
 
     # AF3: the reference implementation.
     af3v = src("validation/af3_validator.py")

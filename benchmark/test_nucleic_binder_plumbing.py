@@ -1,7 +1,7 @@
 """CPU-only regression checks for the DNA/RNA binder design path.
 
 Covers the three backends that used to submit a nucleic binder as a protein
-chain (of3_ph) or redesign it with a protein MPNN (esmfold2_ph / protenix_ph).
+chain (of3_ph) or redesign it with a protein MPNN (esmfold2_ph).
 
 Run:  python benchmark/test_nucleic_binder_plumbing.py
 """
@@ -55,10 +55,9 @@ s = _make_initial_sequence(40, 100.0)
 check("protein default, percent_X=100 -> all 'X'", set(s) == {"X"})
 
 
-# ------------------------------------------------- esmfold2_ph / protenix_ph
+# ------------------------------------------------- esmfold2_ph
 print("\nesmfold2_ph.pipeline._mpnn_model_type — model selection")
 from esmfold2_ph.pipeline import ProteinHunter_ESMFold2
-from protenix_ph.pipeline import ProteinHunter_Protenix
 
 PROTEIN_MPNNS = {"ligand_mpnn", "abmpnn", "soluble_mpnn", "protein_mpnn"}
 
@@ -73,7 +72,7 @@ def fake(binder_type, mpnn_model="auto", **kw):
     return obj
 
 
-for cls in (ProteinHunter_ESMFold2, ProteinHunter_Protenix):
+for cls in (ProteinHunter_ESMFold2,):
     name = cls.__name__
     for bt in ("dna", "rna"):
         got = cls._mpnn_model_type(fake(bt))
@@ -106,8 +105,6 @@ import inspect
 src = inspect.getsource(ProteinHunter_ESMFold2.__init__)
 check("NAMPNNWrapper instantiated for dna/rna in __init__",
       "NAMPNNWrapper" in src and 'binder_type in ("dna", "rna")' in src)
-check("ProteinHunter_Protenix inherits that __init__",
-      ProteinHunter_Protenix.__init__ is ProteinHunter_ESMFold2.__init__)
 
 
 print("\nesmfold2_ph.model_utils.design_sequence — wrapper routing")

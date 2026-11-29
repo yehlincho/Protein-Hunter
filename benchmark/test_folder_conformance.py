@@ -13,7 +13,6 @@ from utils.folder import conformance  # noqa: E402
 
 BACKENDS = [
     ("esmfold2", "esmfold2_ph.predict", "ESMFold2Folder"),
-    ("protenix", "protenix_ph.folding", "ProtenixFolder"),
     ("chai", "chai_ph.predict", "ChaiFolder"),
     ("of3", "of3_ph.folding", "OF3InProcessRunner"),
     ("boltz", "boltz_ph.model_utils", "get_boltz_model"),   # function, not a class

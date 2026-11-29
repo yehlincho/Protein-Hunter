@@ -60,7 +60,7 @@ class ProteinHunter_ESMFold2:
 
         # Fold oracle (loaded once, reused across all runs/cycles).
         # _make_folder() is the single seam a sibling backend overrides — see
-        # protenix_ph/pipeline.py. Everything below (the canonical mask -> fold ->
+        # subclasses. Everything below (the canonical mask -> fold ->
         # LigandMPNN redesign loop) is shared verbatim so the benchmark's generator
         # rows cannot drift apart.
         self.folder = self._make_folder()
@@ -438,8 +438,8 @@ class ProteinHunter_ESMFold2:
         # An antibody binder's framework has real germline homologs, so the validator
         # must give chain A an MSA too — scoring an antibody single-sequence collapses
         # iPTM (cAb-Lys3 measured 0.18 single-seq -> 0.83 with a binder MSA). Sent only
-        # to the validators that implement it (af3/boltz/protenix).
-        if a.binder_type == "antibody" and a.validate_with in ("af3", "boltz", "protenix"):
+        # to the validators that implement it (af3/boltz).
+        if a.binder_type == "antibody" and a.validate_with in ("af3", "boltz"):
             cmd += ["--msa-binder"]
         env = os.environ.copy()
         if a.validate_with == "af3":
@@ -520,7 +520,6 @@ def _f(v, nd: int = 3):
     return "n/a" if v is None else f"{float(v):.{nd}f}"
 
 
-PROTENIX_PYTHON_DEFAULT = "/ssd/yehlin/envs/protenix/bin/python3.10"
 
 
 def _validation_python(mode: str) -> str:
@@ -529,9 +528,6 @@ def _validation_python(mode: str) -> str:
         return os.environ.get("AF3_PYTHON", str(root / ".conda" / "envs" / "af3" / "bin" / "python"))
     if mode == "af2":
         return os.environ.get("AF2_PYTHON", "/home/jupyter-yehlin/localcolabfold/colabfold-conda/bin/python")
-    if mode == "protenix":
-        return os.environ.get("PROTENIX_PYTHON",
-                              PROTENIX_PYTHON_DEFAULT)
     if mode in ("boltz", "chai"):
         return os.environ.get("PROTEINHUNTER_PYTHON", sys.executable)
     return sys.executable  # esmfold2 self-validation runs in this env

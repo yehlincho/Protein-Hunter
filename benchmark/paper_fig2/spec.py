@@ -98,21 +98,6 @@ GENERATORS = {
         "uncond": None,
         "extra": [],
     },
-    "protenix": {
-        "script": "protenix_ph/designer.py",
-        "python": _env("protenix"),
-        "flags": {
-            "recycles": "--protenix_cycle",
-            "target": "--protein_seqs", "name": "--name", "out": "--save_dir",
-            "gpu": "--gpu_id", "cycles": "--num_cycles", "designs": "--num_designs",
-            "mpnn": "--num_mpnn_samples", "minlen": "--min_protein_length",
-            "maxlen": "--max_protein_length", "percent_x": "--percent_X",
-            "temperature": "--temperature", "msa": None,
-        },
-        "ligand": "--ligand_ccd",
-        "uncond": None,
-        "extra": [],
-    },
     "chai": {
         "script": "chai_ph/design.py",
         "python": _env("proteinhunter"),
@@ -197,7 +182,6 @@ MSA_2C = {
     "boltz": ("--msa_mode", "mmseqs"),
     "af3": ("--protein_msa", "mmseqs"),
     "of3": ("--protein_msa", "mmseqs"),
-    "protenix": (None, None),
     "chai": (None, None),
     "esmfold2": (None, None),
 }

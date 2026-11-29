@@ -219,7 +219,6 @@ entry_points = {
     "boltz_ph/design.py": r'--num_mpnn_samples",\s*default=(\d+)',
     "archive/boltz_ph_atp/design_atp.py": r'--num_mpnn_samples",\s*default=(\d+)',
     "esmfold2_ph/designer.py": r'--num_mpnn_samples",\s*default=(\d+)',
-    "protenix_ph/designer.py": r'--num_mpnn_samples",\s*default=(\d+)',
     "af3_ph/designer.py": r'"--num-mpnn-samples".*?default=(\d+)',
     "of3_ph/designer.py": r'"--num-mpnn-samples".*?default=(\d+)',
 }
@@ -241,16 +240,6 @@ for f in ("af3_ph/designer.py", "of3_ph/designer.py"):
 # ---------------------------------------------------------------- 7
 print("\n== Claim 7 ==")
 rv = (ROOT / "validation" / "run_validation.py").read_text()
-blk = rv[rv.index("def run_protenix_validation"):rv.index("def run_protenix_validation") + 3000]
-pv_block = blk[blk.index("ProtenixValidator("):]
-for kw in ("use_msa=", "step=", "cycle=", "include_rosetta_metrics="):
-    check(f"run_validation protenix forwards {kw}", kw in pv_block[:500])
-
-pvsrc = (ROOT / "validation" / "protenix_validator.py").read_text()
-sig = pvsrc[pvsrc.index("def __init__"):pvsrc.index("def __init__") + 600]
-for kw in ("use_msa", "step", "cycle", "include_rosetta_metrics"):
-    check(f"ProtenixValidator.__init__ accepts {kw}", f"{kw}:" in sig or f"{kw}=" in sig)
-
 of3f = (ROOT / "of3_ph" / "designer.py").read_text()
 n_calls = of3f.count("build_of3_query(")
 n_bt = len(re.findall(r"build_of3_query\((?:[^()]|\([^()]*\))*binder_type=", of3f, re.S))

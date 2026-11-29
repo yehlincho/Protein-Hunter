@@ -114,8 +114,8 @@ class ChaiValidator(BaseValidator):
                 "ChaiValidator does not support --msa-binder: this Chai path feeds no "
                 "MSA to any chain (ESM embeddings only), so an antibody binder would be "
                 "scored single-sequence and its iPTM would be meaninglessly low. "
-                "Validate antibody designs with --mode af3 (best supported), boltz, or "
-                "protenix, which all implement --msa-binder."
+                "Validate antibody designs with --mode af3 (best supported) or boltz, "
+                "which implement --msa-binder."
             )
         self.msa_binder = False
         self.num_trunk_recycles = num_trunk_recycles

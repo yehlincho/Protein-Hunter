@@ -1153,7 +1153,7 @@ class ProteinHunter_Chai:
             # validator must MSA the binder chain too — scoring an antibody
             # single-sequence collapses iPTM (cAb-Lys3: 0.18 single-seq vs 0.83 with
             # a binder MSA). Only the validators that implement it are asked for it.
-            if self.binder_mode == "antibody" and self.validate_with in ("af3", "boltz", "protenix"):
+            if self.binder_mode == "antibody" and self.validate_with in ("af3", "boltz"):
                 cmd.append("--msa-binder")
             print(f"\n{'='*50}\nRunning {self.validate_with} validation...\n{'='*50}")
             subprocess.run(cmd, check=True)
