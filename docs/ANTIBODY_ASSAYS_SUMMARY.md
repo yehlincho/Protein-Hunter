@@ -2,7 +2,7 @@
 
 A record of the experiments run over the past few days on antibody (VHH & scFv) CDR
 redesign, MPNN model choice, and structure-prediction oracle behavior. Scripts live
-in `scripts/` (see `scripts/EXPERIMENTS_README.md` for exact commands); results in
+in `scripts/` (see `experiments/README.md` for exact commands); results in
 `results_comparison/` and `scripts/*.csv`; figures in `scripts/figures/`.
 
 ---

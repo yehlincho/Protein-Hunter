@@ -5,10 +5,10 @@ Runs, for the requested targets/formats/models, boltz_ph antibody CDR redesign
 (fixed MPNN seed=111) and reports design-level best-iPTM success rates.
 
 Usage (one target per GPU for parallelism):
-  conda run -n proteinhunter python scripts/run_multitarget_boltz.py --targets pdl1  --gpu 0
-  conda run -n proteinhunter python scripts/run_multitarget_boltz.py --targets il7ra --gpu 1
+  conda run -n proteinhunter python experiments/run_multitarget_boltz.py --targets pdl1  --gpu 0
+  conda run -n proteinhunter python experiments/run_multitarget_boltz.py --targets il7ra --gpu 1
   ...
-  conda run -n proteinhunter python scripts/run_multitarget_boltz.py --skip_run   # parse all
+  conda run -n proteinhunter python experiments/run_multitarget_boltz.py --skip_run   # parse all
 """
 
 import argparse
@@ -20,7 +20,7 @@ import numpy as np
 import pandas as pd
 
 ROOT = Path(__file__).parent.parent
-sys.path.insert(0, str(ROOT / "scripts"))
+sys.path.insert(0, str(ROOT / "experiments"))
 from multitarget_defs import BINDERS, TARGETS
 
 BOLTZ_DESIGN = ROOT / "boltz_ph" / "design.py"

@@ -12,8 +12,8 @@ Fixed MPNN seed=111, mmseqs target MSA, soluble_mpnn, boltz_ph.
 Default target = H1 HA (hard case with headroom); both VHH and scFv formats.
 
 Usage:
-  conda run -n proteinhunter python scripts/compare_cdr_percent_X.py --gpu 0
-  conda run -n proteinhunter python scripts/compare_cdr_percent_X.py --skip_run
+  conda run -n proteinhunter python experiments/compare_cdr_percent_X.py --gpu 0
+  conda run -n proteinhunter python experiments/compare_cdr_percent_X.py --skip_run
 """
 
 import argparse
@@ -25,7 +25,7 @@ import numpy as np
 import pandas as pd
 
 ROOT = Path(__file__).parent.parent
-sys.path.insert(0, str(ROOT / "scripts"))
+sys.path.insert(0, str(ROOT / "experiments"))
 from multitarget_defs import BINDERS, TARGETS
 
 BOLTZ_DESIGN = ROOT / "boltz_ph" / "design.py"

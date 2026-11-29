@@ -4,7 +4,7 @@ Compare tmol vs PyRosetta for interface_dG and FastRelax on 5 validated designs.
 Run with:
     conda run --prefix ~/.conda/envs/tmol_test \
         bash -c 'export LD_LIBRARY_PATH="$HOME/.conda/envs/tmol_test/lib:$HOME/.conda/envs/tmol_test/targets/x86_64-linux/lib:$LD_LIBRARY_PATH"; \
-        python scripts/compare_tmol_vs_pyrosetta.py'
+        python experiments/compare_tmol_vs_pyrosetta.py'
 """
 
 import os

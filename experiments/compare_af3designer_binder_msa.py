@@ -8,7 +8,7 @@ design-time metric that drives selection).
 
 Run under the af3 env + XLA flags, e.g.:
   CUDA_VISIBLE_DEVICES=0 conda run --prefix "$(pwd)/.conda/envs/af3" \
-     env PATH=... XLA_FLAGS=... python scripts/compare_af3designer_binder_msa.py --gpu 0
+     env PATH=... XLA_FLAGS=... python experiments/compare_af3designer_binder_msa.py --gpu 0
 Parse only:  ... --skip_run
 """
 
@@ -21,7 +21,7 @@ import numpy as np
 import pandas as pd
 
 ROOT = Path(__file__).parent.parent
-sys.path.insert(0, str(ROOT / "scripts"))
+sys.path.insert(0, str(ROOT / "experiments"))
 from multitarget_defs import VHH, PDL1
 
 DESIGNER = ROOT / "af3_ph" / "designer.py"

@@ -17,8 +17,8 @@ Native complexes (real binders):
   scFv = trastuzumab (1N8Z) + HER2
 
 Usage:
-  conda run -n proteinhunter python scripts/native_antibody_control.py --gpu 0
-  conda run -n proteinhunter python scripts/native_antibody_control.py --skip_run
+  conda run -n proteinhunter python experiments/native_antibody_control.py --gpu 0
+  conda run -n proteinhunter python experiments/native_antibody_control.py --skip_run
 """
 
 import argparse
@@ -30,7 +30,7 @@ import numpy as np
 import pandas as pd
 
 ROOT = Path(__file__).parent.parent
-sys.path.insert(0, str(ROOT / "scripts"))
+sys.path.insert(0, str(ROOT / "experiments"))
 from multitarget_defs import VHH, SCFV, PDL1
 
 BOLTZ_DESIGN = ROOT / "boltz_ph" / "design.py"

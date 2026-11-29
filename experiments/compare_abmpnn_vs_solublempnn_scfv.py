@@ -7,8 +7,8 @@ Both VH and VL CDRs are redesigned simultaneously via binder_type=antibody (auto
 Target: HER2 ECD (trastuzumab binding site).
 
 Usage:
-    conda run -n proteinhunter python scripts/compare_abmpnn_vs_solublempnn_scfv.py --gpu 0
-    conda run -n proteinhunter python scripts/compare_abmpnn_vs_solublempnn_scfv.py --skip_run
+    conda run -n proteinhunter python experiments/compare_abmpnn_vs_solublempnn_scfv.py --gpu 0
+    conda run -n proteinhunter python experiments/compare_abmpnn_vs_solublempnn_scfv.py --skip_run
 """
 
 import argparse

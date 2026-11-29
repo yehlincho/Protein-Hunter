@@ -7,11 +7,11 @@ same target(s), fixed MPNN seed=111, mmseqs target MSA, and compares iPTM.
 
 Usage:
   # boltz (proteinhunter env):
-  conda run -n proteinhunter python scripts/compare_denovo_boltz_af3.py --pipeline boltz --targets pdl1 --gpu 0
+  conda run -n proteinhunter python experiments/compare_denovo_boltz_af3.py --pipeline boltz --targets pdl1 --gpu 0
   # af3 (af3 env + XLA flags):
-  ... python scripts/compare_denovo_boltz_af3.py --pipeline af3 --targets pdl1 --gpu 0
+  ... python experiments/compare_denovo_boltz_af3.py --pipeline af3 --targets pdl1 --gpu 0
   # parse both:
-  conda run -n proteinhunter python scripts/compare_denovo_boltz_af3.py --skip_run
+  conda run -n proteinhunter python experiments/compare_denovo_boltz_af3.py --skip_run
 """
 
 import argparse
@@ -23,7 +23,7 @@ import numpy as np
 import pandas as pd
 
 ROOT = Path(__file__).parent.parent
-sys.path.insert(0, str(ROOT / "scripts"))
+sys.path.insert(0, str(ROOT / "experiments"))
 from multitarget_defs import TARGETS
 
 BOLTZ_DESIGN = ROOT / "boltz_ph" / "design.py"

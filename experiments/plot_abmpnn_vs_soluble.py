@@ -12,7 +12,7 @@ mean best-iPTM per design. Handles boltz wide format (cycle_N_iptm) and af3 long
 format (one iptm per row, grouped by `iteration`).
 
 Usage:
-  conda run -n proteinhunter python scripts/plot_abmpnn_vs_soluble.py
+  conda run -n proteinhunter python experiments/plot_abmpnn_vs_soluble.py
 """
 
 import numpy as np

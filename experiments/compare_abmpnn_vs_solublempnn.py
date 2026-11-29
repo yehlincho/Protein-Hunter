@@ -5,9 +5,9 @@ Runs boltz_ph with binder_type=antibody under two MPNN models on the PDL1 VHH,
 then reports success rate from high_quality_designs.csv.
 
 Usage:
-    conda run -n proteinhunter python scripts/compare_abmpnn_vs_solublempnn.py --gpu 0
-    conda run -n proteinhunter python scripts/compare_abmpnn_vs_solublempnn.py --gpu 0 --num_designs 20
-    conda run -n proteinhunter python scripts/compare_abmpnn_vs_solublempnn.py --skip_run  # parse existing results
+    conda run -n proteinhunter python experiments/compare_abmpnn_vs_solublempnn.py --gpu 0
+    conda run -n proteinhunter python experiments/compare_abmpnn_vs_solublempnn.py --gpu 0 --num_designs 20
+    conda run -n proteinhunter python experiments/compare_abmpnn_vs_solublempnn.py --skip_run  # parse existing results
 """
 
 import argparse

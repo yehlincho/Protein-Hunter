@@ -8,7 +8,7 @@ and compare to the single-seq and MSA-binder results.
 
 Usage (af3 env + XLA flags):
   CUDA_VISIBLE_DEVICES=0 conda run --prefix "$(pwd)/.conda/envs/af3" \
-     env PATH=... XLA_FLAGS=... python scripts/native_binder_template_test.py --gpu 0
+     env PATH=... XLA_FLAGS=... python experiments/native_binder_template_test.py --gpu 0
 """
 
 import argparse

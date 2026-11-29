@@ -8,8 +8,8 @@ Usage (one target per GPU):
   AF3_ENV="$(pwd)/.conda/envs/af3"
   CUDA_VISIBLE_DEVICES=0 conda run --prefix "$AF3_ENV" \
       env PATH="${AF3_ENV}/bin:${PATH}" XLA_FLAGS="--xla_gpu_cuda_data_dir=${AF3_ENV}" \
-      python scripts/run_multitarget_af3.py --targets pdl1 --gpu 0
-  ... python scripts/run_multitarget_af3.py --skip_run    # parse all
+      python experiments/run_multitarget_af3.py --targets pdl1 --gpu 0
+  ... python experiments/run_multitarget_af3.py --skip_run    # parse all
 """
 
 import argparse
@@ -21,7 +21,7 @@ import numpy as np
 import pandas as pd
 
 ROOT = Path(__file__).parent.parent
-sys.path.insert(0, str(ROOT / "scripts"))
+sys.path.insert(0, str(ROOT / "experiments"))
 from multitarget_defs import BINDERS, TARGETS
 
 DESIGNER = ROOT / "af3_ph" / "designer.py"

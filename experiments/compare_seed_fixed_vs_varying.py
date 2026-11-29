@@ -6,7 +6,7 @@ Same setup as the abmpnn comparison winner: VHH + PD-L1, abmpnn, boltz_ph.
 Only the MPNN seed strategy differs.
 
 Usage:
-  conda run -n proteinhunter python scripts/compare_seed_fixed_vs_varying.py --gpu 0
+  conda run -n proteinhunter python experiments/compare_seed_fixed_vs_varying.py --gpu 0
 """
 
 import argparse

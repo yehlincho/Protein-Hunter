@@ -13,7 +13,7 @@ Reads a run's `summary_all_runs.csv` (any backend — the shared pipeline writes
 Writes `<out>/cycling_analysis.png` and prints a verdict.
 
 Usage:
-  python scripts/analyze_cycling.py --csv results_protenix/ptx_cyc/summary_all_runs.csv
+  python experiments/analyze_cycling.py --csv results_protenix/ptx_cyc/summary_all_runs.csv
 """
 
 import argparse

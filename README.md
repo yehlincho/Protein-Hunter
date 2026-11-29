@@ -1,7 +1,7 @@
 # Protein-Hunter 😈
 
 <p align="center">
-  <img src="./protein_hunter.png" alt="Protein Hunter" width="500"/>
+  <img src="./docs/assets/protein_hunter.png" alt="Protein Hunter" width="500"/>
 </p>
 
 <p align="center" style="font-size:90%">
@@ -48,16 +48,28 @@ Per-backend detail is in the [feature support matrix](#feature-support-matrix).
 
 ## 📝 Colab Notebook
 
-[![Open Protein Hunter (Chai)](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/yehlincho/Protein-Hunter/blob/main/protein_hunter_chai_colab.ipynb)
-[![Open Protein Hunter (Boltz)](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/yehlincho/Protein-Hunter/blob/main/protein_hunter_boltz_colab.ipynb)
+[![Open Protein Hunter (Chai)](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/yehlincho/Protein-Hunter/blob/beta/notebooks/protein_hunter_chai_colab.ipynb)
+[![Open Protein Hunter (Boltz)](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/yehlincho/Protein-Hunter/blob/beta/notebooks/protein_hunter_boltz_colab.ipynb)
 
-> **Where the notebooks live:** all working notebooks moved to **`notebooks/`**
-> (`protein_hunter_boltz.ipynb`, `refiner_boltz.ipynb`, `refiner_chai.ipynb`, …). The two
-> **Colab** notebooks — `protein_hunter_boltz_colab.ipynb` and `protein_hunter_chai_colab.ipynb` —
-> deliberately stay in the repo root, because the badge URLs above resolve against
-> `.../blob/main/<file>`; moving them breaks both badges.
+> **Where the notebooks live:** local and Colab notebooks are in **`notebooks/`**.
+> The badges above open the notebooks from the `beta` branch.
 
 ---
+
+
+## Repository layout
+
+| Location | Contents |
+|---|---|
+| `boltz_ph/`, `chai_ph/`, `af3_ph/`, `esmfold2_ph/`, `of3_ph/` | Design and folding backends |
+| `validation/`, `utils/` | Shared validation and utilities |
+| `scripts/` | Design launchers, refinement tools, and GPU smoke checks |
+| `experiments/` | Research comparisons, control runs, and plotting scripts |
+| `benchmark/` | Benchmark drivers and CPU regression checks |
+| `notebooks/` | Local and Colab notebooks, saved without execution outputs |
+| `docs/`, `docker/`, `envs/` | Documentation, container files, and environment locks |
+| `LigandMPNN/`, `NAMPNN/` | Sequence-design implementations |
+
 
 ## 🚀 Quick Start
 

@@ -17,7 +17,7 @@ FIG2C_TARGETS = {
         ),
         "note": "BindCraft Suppl. Table 1: AF2 prediction of full-length UniProt, trimmed to 32-146 (IgV ectodomain).",
     },
-    # Verbatim from scripts/multitarget_defs.py; = Q9NZQ7 19-132 IgV domain with A132K; BindCraft used 18-132.
+    # Verbatim from experiments/multitarget_defs.py; = Q9NZQ7 19-132 IgV domain with A132K; BindCraft used 18-132.
     "pdl1": {
         "name": "PD-L1",
         "uniprot": "Q9NZQ7",
@@ -27,7 +27,7 @@ FIG2C_TARGETS = {
             "FTVTVPKDLYVVEYGSNMTIECKFPVEKQLDLAALIVYWEMEDKNIIQFVHGEEDLKVQHSSYRQRARLL"
             "KDQLSLGNAALQITDVKLQDAGVYRCMISYGGADYKRITVKVNK"
         ),
-        "note": "Verbatim from scripts/multitarget_defs.py; = Q9NZQ7 19-132 IgV domain with A132K; BindCraft used 18-132.",
+        "note": "Verbatim from experiments/multitarget_defs.py; = Q9NZQ7 19-132 IgV domain with A132K; BindCraft used 18-132.",
     },
     # BindCraft used 2LAG trimmed to 8-110; 2LAG auth numbering +27 = UniProt, so 35-137.
     "ifnar2": {

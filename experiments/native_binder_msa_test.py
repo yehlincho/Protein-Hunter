@@ -11,7 +11,7 @@ Runs run_validation.py directly on the already-built native design outputs.
 
 Usage (af3 env + XLA flags):
   CUDA_VISIBLE_DEVICES=2 conda run --prefix "$(pwd)/.conda/envs/af3" \
-     env PATH=... XLA_FLAGS=... python scripts/native_binder_msa_test.py --gpu 0
+     env PATH=... XLA_FLAGS=... python experiments/native_binder_msa_test.py --gpu 0
 """
 
 import argparse

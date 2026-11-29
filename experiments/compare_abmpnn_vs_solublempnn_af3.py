@@ -14,10 +14,10 @@ MUST run under the af3 conda env with XLA flags, e.g.:
   CUDA_VISIBLE_DEVICES=1 conda run --prefix "$AF3_ENV" \
       env PATH="${AF3_ENV}/bin:${PATH}" \
           XLA_FLAGS="--xla_gpu_cuda_data_dir=${AF3_ENV}" \
-      python scripts/compare_abmpnn_vs_solublempnn_af3.py --gpu 1
+      python experiments/compare_abmpnn_vs_solublempnn_af3.py --gpu 1
 
 Parse-only:
-  ... python scripts/compare_abmpnn_vs_solublempnn_af3.py --skip_run
+  ... python experiments/compare_abmpnn_vs_solublempnn_af3.py --skip_run
 """
 
 import argparse
