@@ -872,6 +872,26 @@ Implemented via LogMD and py3Dmol. See `visualizer/`.
 
 ---
 
+## GPU workflow verification
+
+Run `A5VC-12QAH` on 2026-11-29 verified the following on A100 80GB GPUs:
+
+| Check | Result |
+|---|---|
+| AF3: two design cycles, two MPNN candidates per cycle | Passed |
+| Chai: two design cycles and final refold in a fresh CUDA uv environment | Passed |
+| ESMFold2: two design cycles, two MPNN candidates per cycle | Passed |
+| OpenFold3: two design cycles with the target retained, two candidates per cycle | Passed |
+| Independent AF3 validation of Chai/ESMFold2 candidates | 2 successful, 0 failed |
+| Independent Boltz validation of AF3/OpenFold3 candidates | 2 successful, 0 failed |
+| Fresh CUDA uv install, GPU kernel, real MPNN sampling, dependency checks | Passed |
+| CPU regression suite | 18 passed |
+
+These are execution checks for one PD-L1 protein-binder case (64-residue binder,
+single-sequence inputs), not an all-modality or binding-quality benchmark. Saved
+structures were checked for finite coordinates and the complete binder/target pair.
+See [the machine-readable report](benchmark/gpu_validation.json) for counts and settings.
+
 ## 📝 To-Do
 
 - [ ] Chai RNA/DNA aptamer support (NAMPNN integration)

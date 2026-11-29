@@ -391,7 +391,7 @@ class AF3Validator(BaseValidator):
         
         # Set GPU device
         gpu_id = self.device.replace("cuda:", "") if "cuda:" in self.device else self.device
-        os.environ["CUDA_VISIBLE_DEVICES"] = str(gpu_id)
+        os.environ.setdefault("CUDA_VISIBLE_DEVICES", str(gpu_id))
         
         # Import AF3 modules (alphafold3.cpp already imported at module level)
         from alphafold3.data import pipeline

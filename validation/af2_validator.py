@@ -120,7 +120,7 @@ class AF2Validator(BaseValidator):
             )
 
         gpu_id = int(device.split(":")[-1]) if ":" in device else 0
-        os.environ["CUDA_VISIBLE_DEVICES"] = str(gpu_id)
+        os.environ.setdefault("CUDA_VISIBLE_DEVICES", str(gpu_id))
         self._logger.info(f"Using GPU {gpu_id} for ColabFold")
 
         # Persist XLA compilation cache to disk (Proteina-Complexa approach).

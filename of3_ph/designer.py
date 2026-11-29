@@ -41,7 +41,7 @@ if _root_dir not in sys.path:
 
 from LigandMPNN.wrapper import LigandMPNNWrapper
 from NAMPNN.wrapper import NAMPNNWrapper
-from of3_ph.folding import build_of3_query, run_of3_predict, _make_initial_sequence, process_msa_for_of3
+from of3_ph.folding import resolve_protein_chain_ids, build_of3_query, run_of3_predict, _make_initial_sequence, process_msa_for_of3
 from of3_ph.metrics import get_metrics, align_and_calculate_rmsd
 from utils.unified_output import (
     norm_plddt,
@@ -712,6 +712,11 @@ def main():
     ligand_ids = _make_list(args.ligand_id)
     ligand_smiles = _make_list(args.ligand_smiles)
     ligand_ccd = _make_list(args.ligand_ccd)
+
+    reserved_ids = nucleic_ids if nucleic_seqs else []
+    if ligand_smiles or ligand_ccd:
+        reserved_ids = [*reserved_ids, *ligand_ids]
+    protein_ids = resolve_protein_chain_ids(protein_seqs, protein_ids, args.binder_chain, reserved_ids)
 
     # MPNN model type selection
     model_type = (

@@ -74,9 +74,28 @@ def process_msa_for_of3(chain_id: str, sequence: str, msa_dir: Path) -> Path:
 
     src = process_msa(chain_id, sequence, msa_dir)   # → .../B_env/msa.a3m
     dst = src.parent / "mmseqs_colabfold.a3m"
-    if not dst.exists():
-        shutil.copy(src, dst)
+    # process_msa may replace the same chain's source file for a new sequence.
+    # Refresh the OF3 basename too, rather than retaining an older target's MSA.
+    shutil.copyfile(src, dst)
     return dst
+
+
+def resolve_protein_chain_ids(protein_seqs, protein_ids=None, binder_chain="A", reserved_ids=()):
+    """Assign IDs to every target rather than silently dropping unlabelled targets."""
+    if not protein_seqs:
+        return []
+    ids = list(protein_ids or [])
+    used = {binder_chain, *reserved_ids}
+    if ids:
+        if len(ids) != len(protein_seqs):
+            raise ValueError("Target protein sequence and chain-ID counts must match.")
+        if any(not cid or cid in used for cid in ids) or len(set(ids)) != len(ids):
+            raise ValueError("Target protein chain IDs must be nonempty and unique across the query.")
+        return ids
+    available = [cid for cid in "ABCDEFGHIJKLMNOPQRSTUVWXYZ" if cid not in used]
+    if len(protein_seqs) > len(available):
+        raise ValueError("Too many target proteins for the available chain IDs.")
+    return available[:len(protein_seqs)]
 
 
 def build_of3_query(
@@ -139,7 +158,11 @@ def build_of3_query(
 
     # ── Target protein chains ──────────────────────────────────────
     protein_msa_paths = protein_msa_paths or {}
-    if protein_seqs and protein_ids:
+    reserved_ids = list(nucleic_ids or []) if nucleic_seqs else []
+    if ligand_smiles or ligand_ccd:
+        reserved_ids.extend(ligand_ids or [])
+    protein_ids = resolve_protein_chain_ids(protein_seqs, protein_ids, binder_chain, reserved_ids)
+    if protein_seqs:
         for seq, cid in zip(protein_seqs, protein_ids):
             if seq and cid:
                 chain: dict = {
@@ -209,7 +232,7 @@ class OF3InProcessRunner:
         runner_yaml: str | None = str(_RUNNER_YAML),
         model_seed: int | None = None,
     ):
-        os.environ["CUDA_VISIBLE_DEVICES"] = str(gpu_id)
+        os.environ.setdefault("CUDA_VISIBLE_DEVICES", str(gpu_id))
 
         from openfold3.core.config import config_utils
         from openfold3.entry_points.experiment_runner import InferenceExperimentRunner

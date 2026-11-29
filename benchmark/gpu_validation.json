@@ -1,0 +1,101 @@
+{
+  "run_label": "A5VC-12QAH",
+  "tested_at_utc": "2026-11-29T22:03:00.654311+00:00",
+  "hardware": "NVIDIA A100 80GB PCIe",
+  "protocol": {
+    "target": "PD-L1",
+    "binder_length": 64,
+    "designs_per_backend": 1,
+    "cycles": 2,
+    "mpnn_samples_per_cycle": {
+      "af3": 2,
+      "esmfold2": 2,
+      "of3": 2,
+      "chai": 1
+    },
+    "msa_mode": "single sequence",
+    "quality_benchmark": false
+  },
+  "backends": {
+    "af3": {
+      "status": "pass",
+      "cycles": 2,
+      "summary_rows": 4,
+      "saved_structures": 4,
+      "complete_binder_target_structures": 4,
+      "atoms_checked": 5345
+    },
+    "esmfold2": {
+      "status": "pass",
+      "cycles": 2,
+      "summary_rows": 1,
+      "saved_structures": 8,
+      "complete_binder_target_structures": 8,
+      "atoms_checked": 10552
+    },
+    "chai": {
+      "status": "pass",
+      "cycles": 2,
+      "summary_rows": 1,
+      "saved_structures": 5,
+      "complete_binder_target_structures": 5,
+      "atoms_checked": 6894
+    },
+    "of3": {
+      "status": "pass",
+      "cycles": 2,
+      "summary_rows": 4,
+      "saved_structures": 12,
+      "complete_binder_target_structures": 12,
+      "atoms_checked": 17244
+    }
+  },
+  "independent_validation": {
+    "af3": {
+      "status": "pass",
+      "successful": 2,
+      "failed": 0,
+      "candidates": [
+        "esmfold2",
+        "chai"
+      ],
+      "iptm": {
+        "esmfold2": 0.2904669488326346,
+        "chai": 0.11443849756571307
+      }
+    },
+    "boltz": {
+      "status": "pass",
+      "successful": 2,
+      "failed": 0,
+      "candidates": [
+        "af3",
+        "of3"
+      ],
+      "iptm": {
+        "af3": 0.2807283401489258,
+        "of3": 0.6194141507148743
+      }
+    }
+  },
+  "fresh_cuda_uv": {
+    "status": "pass",
+    "python": "3.11.13",
+    "torch": "2.5.1+cu121",
+    "cuda_kernel": true,
+    "mpnn_samples": 2,
+    "dependency_check": "pass",
+    "chai_gpu_workflow": "pass"
+  },
+  "regression_tests": {
+    "passed": 18,
+    "failed": 0
+  },
+  "fixes_verified": [
+    "Assign default target chain IDs in OpenFold3 so targets are retained.",
+    "Reject mismatched or duplicate explicit protein chain IDs.",
+    "Preserve inherited CUDA device assignments in OF3 and AF3/AF2 validators.",
+    "Refresh the OpenFold3 MSA alias when the target sequence changes."
+  ],
+  "scope": "Protein-binder execution checks with single-sequence inputs; not an all-modality or binding-quality benchmark."
+}

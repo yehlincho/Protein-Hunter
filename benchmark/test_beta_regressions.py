@@ -190,6 +190,61 @@ class BetaRegressions(unittest.TestCase):
         settings.msa_mode = "single"
         self.assertEqual(AF3Validator._determine_validation_mode(settings), "template")
 
+    def test_of3_preserves_targets_without_explicit_chain_ids(self):
+        from of3_ph.folding import build_of3_query
+        query = build_of3_query("targets", "ACDE", protein_seqs=["MKV", "KLV"])
+        chains = query["queries"]["targets"]["chains"]
+        self.assertEqual([c["chain_ids"] for c in chains], [["A"], ["B"], ["C"]])
+        self.assertEqual([c["sequence"] for c in chains], ["ACDE", "MKV", "KLV"])
+        with self.assertRaisesRegex(ValueError, "counts"):
+            build_of3_query("targets", "ACDE", protein_seqs=["MKV", "KLV"], protein_ids=["B"])
+        with self.assertRaisesRegex(ValueError, "unique"):
+            build_of3_query("targets", "ACDE", protein_seqs=["MKV"], protein_ids=["A"])
+
+    def test_of3_msa_alias_refreshes_when_target_changes(self):
+        from of3_ph.folding import process_msa_for_of3
+        with tempfile.TemporaryDirectory() as td:
+            source = Path(td) / "msa.a3m"
+            def process(chain, sequence, folder):
+                source.write_text(f">query\n{sequence}\n")
+                return source
+            with mock.patch("af3_ph.msa.process_msa", side_effect=process):
+                dest = process_msa_for_of3("B", "MKV", Path(td))
+                self.assertIn("MKV", dest.read_text())
+                dest = process_msa_for_of3("B", "ACDEF", Path(td))
+                self.assertEqual(dest.read_text(), ">query\nACDEF\n")
+
+    def test_of3_honors_existing_cuda_visible_devices(self):
+        tree = ast.parse((ROOT / "of3_ph" / "folding.py").read_text())
+        cls = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "OF3InProcessRunner")
+        init = next(n for n in cls.body if isinstance(n, ast.FunctionDef) and n.name == "__init__")
+        prefix = []
+        for node in init.body:
+            if isinstance(node, (ast.Import, ast.ImportFrom)):
+                break
+            prefix.append(node)
+        code = compile(ast.Module(body=prefix, type_ignores=[]), "OF3 GPU selection", "exec")
+        with mock.patch.dict(os.environ, {"CUDA_VISIBLE_DEVICES": "GPU-reserved-for-test"}):
+            exec(code, {"os": os, "gpu_id": 0})
+            self.assertEqual(os.environ["CUDA_VISIBLE_DEVICES"], "GPU-reserved-for-test")
+        with mock.patch.dict(os.environ, {}, clear=True):
+            exec(code, {"os": os, "gpu_id": 3})
+            self.assertEqual(os.environ["CUDA_VISIBLE_DEVICES"], "3")
+
+    def test_validators_preserve_parent_gpu_mask(self):
+        for name in ("af3_validator.py", "af2_validator.py"):
+            with self.subTest(validator=name):
+                tree = ast.parse((ROOT / "validation" / name).read_text())
+                node = next(n for n in ast.walk(tree) if isinstance(n, ast.Expr)
+                            and isinstance(n.value, ast.Call)
+                            and ast.unparse(n.value.func) == "os.environ.setdefault"
+                            and n.value.args and isinstance(n.value.args[0], ast.Constant)
+                            and n.value.args[0].value == "CUDA_VISIBLE_DEVICES")
+                code = compile(ast.Module(body=[node], type_ignores=[]), "validation GPU selection", "exec")
+                with mock.patch.dict(os.environ, {"CUDA_VISIBLE_DEVICES": "GPU-reserved-for-test"}):
+                    exec(code, {"os": os, "gpu_id": 0})
+                    self.assertEqual(os.environ["CUDA_VISIBLE_DEVICES"], "GPU-reserved-for-test")
+
     def test_protenix_is_not_a_validation_choice(self):
         result = subprocess.run([sys.executable, "validation/run_validation.py", "--help"],
                                 cwd=ROOT, capture_output=True, text=True, timeout=90)
