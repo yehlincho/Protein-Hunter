@@ -15,4 +15,8 @@ dependencies = []
 [tool.setuptools.packages.find]
 where = ["."]
 # boltz_ph is excluded — it has its own pyproject.toml and is installed separately.
-include = ["af3_ph*", "chai_ph*", "utils*", "validation*", "LigandMPNN*"]
+include = ["af3_ph*", "chai_ph*", "esmfold2_ph*", "of3_ph*", "utils*", "validation*", "LigandMPNN*", "NAMPNN*", "visualizer*"]
+
+[tool.setuptools.package-data]
+visualizer = ["templates/*.html"]
+of3_ph = ["*.yml", "src/openfold3/**/*.yml"]

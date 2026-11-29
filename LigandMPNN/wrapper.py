@@ -1,4 +1,6 @@
 import os
+import sys
+from pathlib import Path
 import json
 import glob
 import tempfile
@@ -38,9 +40,14 @@ def _designed_positions_from_pdb(pdb_path, chains_to_design):
     return [c in designed_set for c in residues]
 
 class LigandMPNNWrapper:
-    def __init__(self, run_py="LigandMPNN/run.py", python="python", gpu_id=None, force_cpu=False):
-        self.run_py = run_py
-        self.python = python
+    def __init__(self, run_py="LigandMPNN/run.py", python=None, gpu_id=None, force_cpu=False):
+        run_path = Path(run_py)
+        if not run_path.is_absolute() and not run_path.exists():
+            candidate = Path(__file__).resolve().parents[1] / run_path
+            if candidate.exists():
+                run_path = candidate
+        self.run_py = str(run_path.resolve())
+        self.python = python or sys.executable
         self.gpu_id = gpu_id  # if set, subprocess only sees this GPU
         self.force_cpu = force_cpu  # set True when parent process holds most of GPU mem (e.g. AF3/JAX)
 
@@ -124,8 +131,9 @@ class LigandMPNNWrapper:
             elif model_type == "soluble_mpnn":
                 cmd += ["--checkpoint_soluble_mpnn", os.path.join(MODEL_DIR, "solublempnn_v_48_020.pt")]
             elif model_type == "abmpnn":
-                cmd += ["--checkpoint_protein_mpnn", os.path.join(MODEL_DIR, "abmpnn.pt")]
-                print(f"Using ABMPNN checkpoint: {os.path.join(MODEL_DIR, 'abmpnn.pt')}")
+                checkpoint = os.environ.get("ABMPNN_CHECKPOINT", os.path.join(MODEL_DIR, "abmpnn.pt"))
+                cmd += ["--checkpoint_protein_mpnn", checkpoint]
+                print(f"Using ABMPNN checkpoint: {checkpoint}")
 
             # --- Add AA control options ---
             if omit_AA:
@@ -136,7 +144,7 @@ class LigandMPNNWrapper:
                 cmd += ["--return_logits"]
             if chains_to_design:
                 if isinstance(chains_to_design, (list, tuple)):
-                    chains_to_design = "".join(chains_to_design)
+                    chains_to_design = ",".join(chains_to_design)
                 cmd += ["--chains_to_design", chains_to_design]
             if temp_json_path:
                 cmd += ["--temperature_per_residue", temp_json_path]

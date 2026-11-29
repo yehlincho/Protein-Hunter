@@ -52,7 +52,7 @@ class BoltzDualTarget:
             print("  [order] first_target=B → phase-1 optimizes the B sequence (roles swapped)")
         self.target_a, self.target_b = ta, tb
 
-        from model_utils import get_boltz_model, load_canonicals, process_msa
+        from boltz_ph.model_utils import get_boltz_model, load_canonicals, process_msa
         self._process_msa = process_msa
         self.ccd_path = Path("~/.boltz/mols").expanduser()
         self.ccd_lib = load_canonicals(str(self.ccd_path))
@@ -82,7 +82,7 @@ class BoltzDualTarget:
 
     # ---------------------------------------------------------------- boltz fold
     def _fold_vs(self, binder, targets, target_msas, out_pdb):
-        from model_utils import run_prediction, save_pdb
+        from boltz_ph.model_utils import run_prediction, save_pdb
         cid = "BCDEFGHIJKLMNOPQRSTUVWXYZ"
         seqs = [{"protein": {"id": ["A"], "sequence": binder, "msa": "empty"}}]
         for i, (t, m) in enumerate(zip(targets, target_msas)):

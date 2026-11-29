@@ -971,6 +971,18 @@ def design_sequence(
     seed controls MPNN sampling. Historically hardcoded to 111; pass a varying
     value (per cycle/design) for more sampling diversity across the campaign.
     """
+    if model_type == "na_mpnn":
+        if use_argmax:
+            raise ValueError("--use_argmax_mpnn is supported only for protein MPNN models.")
+        return designer.run(
+            model_type=model_type,
+            pdb_path=pdb_file,
+            seed=seed,
+            chains_to_design=chains_to_design,
+            temperature=temperature,
+            num_samples=num_samples,
+        )
+
     if use_argmax:
         seqs, log_probs = designer.run(
             model_type=model_type,

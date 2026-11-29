@@ -95,6 +95,7 @@ def run_chai_validation(args):
     
     # Run validation
     validator = ChaiValidator(
+        binder_type=args.binder_type,
         output_dir=str(run_dir),
         device=args.device,
         num_trunk_recycles=(3 if args.num_recycles is None else args.num_recycles),
@@ -289,6 +290,7 @@ def run_af2_validation(args):
     print(f"Output: {run_dir}")
 
     validator = AF2Validator(
+        binder_type=args.binder_type,
         output_dir=str(run_dir),
         device=args.device,
         **({} if args.num_recycles is None else {'num_recycles': args.num_recycles}),
@@ -348,6 +350,7 @@ def run_esmfold2_validation(args):
     print(f"Output: {run_dir}")
 
     validator = ESMFold2Validator(
+        binder_type=args.binder_type,
         output_dir=str(run_dir),
         device=args.device,
         num_sampling_steps=args.num_diffusion_steps,

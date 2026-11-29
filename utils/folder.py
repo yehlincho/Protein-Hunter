@@ -1,21 +1,13 @@
 """The folding-backend adapter contract.
 
-Every `*_ph` backend already exposes the same two methods -- `initialize()` once,
-then `fold(chains, seed)` per design -- but the contract was never written down,
-so each backend re-derived it. `ChainSpec` alone is defined twice
-(`esmfold2_ph/predict.py:76`, `protenix_ph/folding.py:37`) and the result objects
-disagree about what they expose.
-
-`protenix_ph/pipeline.py` is the proof the contract is real: a complete backend in
-59 lines, because it subclasses the ESMFold2 pipeline and overrides only
-`_make_folder` and `_extract_metrics`. Everything else -- masking, MPNN, cycling,
-output -- is shared already.
+ESMFold2 exposes initialize() and fold() as described below. Chai, Boltz,
+and OpenFold3 currently use their native prediction APIs; they need adapters
+before they can be passed to code expecting this protocol.
 
 This module declares that contract so new backends have something to implement
 against, and `conformance()` can check an existing one without running it.
 
-Nothing here changes behaviour: a Protocol is structural, so the backends already
-satisfy it without importing this file. It is a specification and a test target,
+A Protocol is structural and requires no inheritance. This is a specification and a test target,
 not a base class to inherit.
 """
 from dataclasses import dataclass, field
@@ -37,7 +29,7 @@ class FoldResult:
     """Normalised view of one fold.
 
     Backends return their own native objects (ESMFold2 hands back a model result
-    with `.plddt`/`.ptm`/`.iptm`; Protenix a `ProtenixResult` with `.ok`/`.cif_path`).
+    with `.plddt`/`.ptm`/`.iptm`).
     An adapter converts to this so downstream code stops special-casing.
 
     `ok=False` means the prediction failed and every metric is meaningless --
@@ -63,7 +55,7 @@ class Folder(Protocol):
 
     Weights load in `initialize()`, never in `fold()` -- every in-process backend
     here keeps one model for the whole campaign, and reloading per fold costs
-    ~90 s (measured on protenix before it was moved in-process).
+    substantial startup time per prediction.
     """
 
     def initialize(self) -> None:

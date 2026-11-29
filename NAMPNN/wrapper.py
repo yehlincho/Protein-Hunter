@@ -1,5 +1,6 @@
 import os
-import json
+import sys
+from pathlib import Path
 import glob
 import tempfile
 import subprocess
@@ -7,9 +8,15 @@ import torch
 
 
 class NAMPNNWrapper:
-    def __init__(self, run_py="NAMPNN/inference/run.py", python="python"):
-        self.run_py = run_py
-        self.python = python
+    def __init__(self, run_py=None, python=None, checkpoint=None):
+        run_path = Path(run_py) if run_py else Path(__file__).resolve().parent / "inference" / "run.py"
+        if not run_path.is_absolute() and not run_path.exists():
+            candidate = Path(__file__).resolve().parents[1] / run_path
+            if candidate.exists():
+                run_path = candidate
+        self.run_py = str(run_path.resolve())
+        self.python = python or sys.executable
+        self.checkpoint = checkpoint or os.environ.get("NAMPNN_CHECKPOINT")
 
     def run(
         self,
@@ -44,6 +51,8 @@ class NAMPNNWrapper:
         Returns:
             list[str] or (list[str], logits): Generated sequences or model outputs.
         """
+        if num_samples < 1:
+            raise ValueError("num_samples must be at least 1")
         extra_args = extra_args or {}
 
         with tempfile.TemporaryDirectory() as tmp:
@@ -56,10 +65,16 @@ class NAMPNNWrapper:
                     f.write(content.replace("UNK", "GLY"))
                 pdb_path = fixed_path
 
-            checkpoint = os.path.join(
+            checkpoint = self.checkpoint or os.path.join(
                 os.path.abspath(os.path.dirname(self.run_py)),
                 "..", "models", "design_model", "s_19137.pt"
             )
+
+            if not Path(checkpoint).is_file():
+                raise FileNotFoundError(
+                    "NA-MPNN weights are missing. Run bash scripts/setup_nampnn_weights.sh "
+                    "or set NAMPNN_CHECKPOINT to an existing checkpoint."
+                )
 
             cmd = [
                 self.python, self.run_py,
@@ -78,34 +93,16 @@ class NAMPNNWrapper:
             if bias_AA:
                 cmd += ["--bias_AA", bias_AA]
             if return_logits:
-                cmd += ["--return_logits"]
+                cmd += ["--save_stats", "1"]
             if chains_to_design:
                 if isinstance(chains_to_design, (list, tuple)):
-                    chains_to_design = "".join(chains_to_design)
+                    chains_to_design = ",".join(chains_to_design)
                 cmd += ["--chains_to_design", chains_to_design]
 
             for k, v in extra_args.items():
                 cmd += [k, str(v)]
 
             result = subprocess.run(cmd, capture_output=True, text=True)
-
-            if return_logits:
-                stdout = result.stdout.strip()
-                for line in reversed(stdout.split("\n")):
-                    if line.startswith("{"):
-                        try:
-                            data = json.loads(line)
-                            S = data["S"]
-                            log_probs = data["log_probs"]
-                            logits = torch.softmax(
-                                torch.tensor(log_probs[0]), dim=-1
-                            )
-                            return S, logits
-                        except Exception as e:
-                            raise RuntimeError(f"Failed to parse logits JSON: {e}")
-                raise RuntimeError(
-                    f"Could not find JSON output in stdout\nSTDOUT:\n{stdout}"
-                )
 
             if result.returncode != 0:
                 raise RuntimeError(
@@ -120,9 +117,28 @@ class NAMPNNWrapper:
                 )
 
             sequences = []
-            for fa in fastas:
+            for fa in sorted(fastas):
+                records = []
+                current = []
                 with open(fa) as f:
                     for line in f:
-                        if not line.startswith(">"):
-                            sequences.append(line.strip())
-            return sequences[1:], None  # skip native (first entry)
+                        line = line.strip()
+                        if line.startswith(">"):
+                            if current:
+                                records.append("".join(current))
+                            current = []
+                        elif line:
+                            current.append(line)
+                if current:
+                    records.append("".join(current))
+                sequences.extend(records[1:])  # native sequence is first in each FASTA
+            if not sequences:
+                raise RuntimeError("NAMPNN returned no designed sequences")
+            logits = None
+            if return_logits:
+                stats = sorted(glob.glob(os.path.join(tmp, "stats", "*.pt")))
+                if not stats:
+                    raise RuntimeError("NAMPNN returned no statistics for return_logits=True")
+                data = torch.load(stats[0], map_location="cpu", weights_only=True)
+                logits = torch.softmax(data["log_probs"][0], dim=-1)
+            return sequences, logits

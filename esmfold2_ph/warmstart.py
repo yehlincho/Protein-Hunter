@@ -35,7 +35,7 @@ from LigandMPNN.wrapper import LigandMPNNWrapper  # noqa: E402
 def _fold_boltz(a, targets, ligands, tmp_dir):
     """Yield (design_idx, pdb_path) folding random-X binders + target with Boltz-2."""
     from pathlib import Path
-    from model_utils import get_boltz_model, run_prediction, load_canonicals, save_pdb
+    from boltz_ph.model_utils import get_boltz_model, run_prediction, load_canonicals, save_pdb
     device = f"cuda:{a.gpu_id}"
     ccd_path = Path("~/.boltz/mols").expanduser()
     ccd_lib = load_canonicals(str(ccd_path))

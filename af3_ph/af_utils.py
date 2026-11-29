@@ -384,7 +384,7 @@ def build_data_dictionary(
     template_chain_ids = template_chain_ids + [""] * (max_proteins - len(template_chain_ids))
     
     # Auto-generate protein_ids if not provided (AF3 requires uppercase letter chain IDs only)
-    available_chain_ids = [c for c in "BCDEFGHIJKLMNOPQRSTUVWXYZ" if c != binder_chain]
+    available_chain_ids = [c for c in "BCDEFGHIJKLMNOPQRSTUVWXYZ" if c not in make_list(binder_chain)]
     for i in range(max_proteins):
         if not protein_ids[i] and (protein_seqs[i] or protein_msas[i] or template_chain_ids[i]):
             protein_ids[i] = available_chain_ids[i] if i < len(available_chain_ids) else available_chain_ids[i % len(available_chain_ids)]
@@ -514,18 +514,14 @@ def build_data_dictionary(
             }
         })
     elif binder_type == "dna":
-        sequences.append({
-            "dna": {
-                "id": binder_chain.split(",")[0],
-                "sequence": binder_sequence.split("/")[0] if "/" in binder_sequence else binder_sequence,
-            }
-        })
-        sequences.append({
-            "dna": {
-                "id": binder_chain.split(",")[1],
-                "sequence": binder_sequence.split("/")[1] if "/" in binder_sequence else binder_sequence,
-            }
-        })
+        binder_ids = [c.strip() for c in binder_chain.split(",") if c.strip()]
+        strands = binder_sequence.split("/")
+        if len(strands) == 1 and len(binder_ids) == 2:
+            strands.append(strands[0].translate(str.maketrans("ACGTN", "TGCAN"))[::-1])
+        if len(strands) != len(binder_ids):
+            raise ValueError("DNA binder strand count must match --binder-chain IDs.")
+        for chain_id, strand in zip(binder_ids, strands):
+            sequences.append({"dna": {"id": chain_id, "sequence": strand}})
     elif binder_type == "rna":
         sequences.append({
             "rna": {
@@ -612,7 +608,7 @@ def build_data_dictionary(
     data = [{
         "name": f"design_{mode}",
         "sequences": sequences,
-        "modelSeeds": [model_seed if model_seed is not None else np.random.randint(low=1, high=1e6)],
+        "modelSeeds": [model_seed if model_seed is not None else np.random.randint(low=1, high=1_000_000)],
         "dialect": "alphafold3",
         "version": 1,
     }]

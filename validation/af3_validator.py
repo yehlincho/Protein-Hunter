@@ -366,15 +366,16 @@ class AF3Validator(BaseValidator):
     
     def _determine_validation_mode(self) -> str:
         """Determine validation mode based on template and MSA settings."""
-        if self.template_path:
-            return "template"
-        elif self.msa_mode == "mmseqs":
-            return "mmseqs"
+        if self.msa_mode == "mmseqs":
+            mode = "mmseqs"
         elif self.msa_mode and self.msa_mode != "single" and Path(self.msa_mode).exists():
-            return "msa_file"
+            mode = "msa_file"
         else:
-            return "single"
-        
+            mode = "single"
+        if self.template_path:
+            return "template" if mode == "single" else f"template+{mode}"
+        return mode
+
     @property
     def model_name(self) -> str:
         return "af3"
@@ -852,7 +853,7 @@ class AF3Validator(BaseValidator):
         
         # In template mode, the target sequence can be extracted from the CIF itself —
         # allow target_seq=None when a template is provided.
-        if target_seq is None and self.validation_mode == "template" and self.template_path:
+        if target_seq is None and self.validation_mode.startswith("template") and self.template_path:
             try:
                 template_cif = prepare_template_for_af3(
                     self.template_path, output_dir=self.output_dir / "template_cifs"

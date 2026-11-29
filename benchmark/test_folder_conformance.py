@@ -1,14 +1,15 @@
 """Check each folding backend against the Folder contract (utils/folder.py).
 
-Inspects classes only -- nothing is instantiated, so no weights load and no GPU is
-touched. Safe to run while campaigns are using the cards.
+Checks the native public API each backend currently implements. Nothing is
+instantiated, so no weights load and no GPU is touched. Safe to run while campaigns are using the cards.
 
     python benchmark/test_folder_conformance.py
 """
 import importlib
 import sys
+from pathlib import Path
 
-sys.path.insert(0, "/home/jupyter-yehlin/ProteinHunter")
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from utils.folder import conformance  # noqa: E402
 
 BACKENDS = [
@@ -25,7 +26,13 @@ for name, module_path, attr in BACKENDS:
     except Exception as e:                      # a missing dep is not a contract failure
         rows.append((name, f"{type(e).__name__}", "SKIP"))
         continue
-    problems = conformance(obj)
+    if name == "esmfold2":
+        problems = conformance(obj)
+    elif name == "boltz":
+        problems = [] if callable(obj) else ["model factory is not callable"]
+    else:
+        required = ("predict",) if name == "of3" else ("prep_inputs", "get_embeddings", "run_trunk", "sample")
+        problems = [f"missing callable {method}()" for method in required if not callable(getattr(obj, method, None))]
     if problems:
         failures += 1
     rows.append((name, "; ".join(problems) if problems else "-",

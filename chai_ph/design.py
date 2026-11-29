@@ -1,6 +1,9 @@
 import os
 import sys
 import argparse
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 
 def parse_args():
@@ -171,7 +174,7 @@ def main():
     if "CUDA_VISIBLE_DEVICES" not in os.environ:
         os.environ["CUDA_VISIBLE_DEVICES"] = str(args.gpu_id)
         args.gpu_id = 0  # within the restricted view, device is always index 0
-    from pipeline import ProteinHunter_Chai
+    from chai_ph.pipeline import ProteinHunter_Chai
     protein_hunter = ProteinHunter_Chai(args)
     protein_hunter.run_pipeline()
 

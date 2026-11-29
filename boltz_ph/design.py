@@ -1,7 +1,11 @@
 import argparse
 import os
+import sys
+from pathlib import Path
 
-from pipeline import ProteinHunter_Boltz
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from boltz_ph.pipeline import ProteinHunter_Boltz
 
 def str2bool(v):
     if isinstance(v, bool):

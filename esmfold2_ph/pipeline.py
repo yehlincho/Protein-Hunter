@@ -433,6 +433,7 @@ class ProteinHunter_ESMFold2:
                "--device", f"cuda:{a.gpu_id}",
                "--iptm-threshold", str(a.high_iptm_threshold),
                "--plddt-threshold", str(a.high_plddt_threshold)]
+        cmd += ["--binder-type", a.binder_type]
         if getattr(a, "template_path", ""):
             cmd += ["--template-path", a.template_path]
         # An antibody binder's framework has real germline homologs, so the validator

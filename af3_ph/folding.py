@@ -15,6 +15,8 @@ import json
 import datetime
 import shutil
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
 # Add AlphaFold3 to path
 af3_source = os.environ.get('PYTHONPATH', '').split(':')[0]
 if af3_source and af3_source not in sys.path:
@@ -31,8 +33,8 @@ import jax
 from jax import numpy as jnp
 
 # Import from pipeline module - don't redefine these locally
-from pipeline import Input, make_model_config, ModelRunner, predict_structure, write_outputs
-from af_utils import compute_binder_iptm
+from af3_ph.pipeline import Input, make_model_config, ModelRunner, predict_structure, write_outputs
+from af3_ph.af_utils import compute_binder_iptm
 
 _HOME_DIR = pathlib.Path(os.environ.get('HOME'))
 _DEFAULT_MODEL_DIR = _HOME_DIR / 'models'

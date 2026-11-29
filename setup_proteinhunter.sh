@@ -58,6 +58,11 @@ pip install matplotlib seaborn prody tqdm PyYAML pypdb py3Dmol py2Dmol logmd==0.
 # ── 9. local packages (af3_ph, chai_ph, utils, validation, LigandMPNN) ───────
 pip install -e .
 
+# Sequence-design weights are not committed to Git.
+if [ ! -s LigandMPNN/model_params/solublempnn_v_48_020.pt ]; then
+    bash LigandMPNN/get_model_params.sh "./LigandMPNN/model_params"
+fi
+
 # ── 10. Boltz-2 weights ──────────────────────────────────────────────────────
 python - <<'PY'
 from boltz.main import download_boltz2

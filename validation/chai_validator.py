@@ -100,8 +100,11 @@ class ChaiValidator(BaseValidator):
                  num_diffn_timesteps: int = 200,
                  use_esm: bool = True,
                  msa_binder: bool = False,
+                 binder_type: str = "protein",
                  include_rosetta_metrics: bool = False,  # Whether to run PyRosetta relaxation and scoring
                  **kwargs):
+        if binder_type not in ("protein", "antibody"):
+            raise NotImplementedError("This validator supports protein binders only; use AF3, Boltz, or ESMFold2 for DNA/RNA.")
         super().__init__(output_dir=output_dir, device=device, **kwargs)
         # Chai is driven here with ESM embeddings and no MSA for ANY chain
         # (validate_single only builds an msa_directory when target_msa_path is

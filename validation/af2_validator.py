@@ -65,8 +65,11 @@ class AF2Validator(BaseValidator):
         num_models: int = 1,
         msa_mode: str = "mmseqs",
         msa_binder: bool = False,
+        binder_type: str = "protein",
         include_rosetta_metrics: bool = False,
     ):
+        if binder_type not in ("protein", "antibody"):
+            raise NotImplementedError("This validator supports protein binders only; use AF3, Boltz, or ESMFold2 for DNA/RNA.")
         super().__init__(output_dir=output_dir, device=device)
         self.colabfold_bin = colabfold_bin or os.environ.get(
             "COLABFOLD_BATCH", _DEFAULT_COLABFOLD

@@ -48,7 +48,7 @@ def main():
     a = p.parse_args()
 
     from pathlib import Path
-    from model_utils import (get_boltz_model, run_prediction, load_canonicals,
+    from boltz_ph.model_utils import (get_boltz_model, run_prediction, load_canonicals,
                              save_pdb, design_sequence, process_msa)
 
     device = f"cuda:{a.gpu_id}"

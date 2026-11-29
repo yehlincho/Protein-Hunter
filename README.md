@@ -160,6 +160,15 @@ bash setup_af3.sh                     # AlphaFold3 (place licensed weights per I
 bash setup_esmfold2.sh                # ESMFold2 (fastest oracle; ~30 GB disk for ESMC)
 ```
 
+**Optional sequence-design weights:** for DNA/RNA binders, run
+`bash scripts/setup_nampnn_weights.sh` once, or set `NAMPNN_CHECKPOINT` to your
+existing NA-MPNN checkpoint. Antibody redesign requires `LigandMPNN/model_params/abmpnn.pt`
+or an `ABMPNN_CHECKPOINT` path. Standard protein/ligand MPNN weights are downloaded
+by `setup_proteinhunter.sh`. Model weights stay outside Git.
+
+**Nucleic-acid validation:** AF3, Boltz, and ESMFold2 accept DNA/RNA binder types.
+AF2 and Chai validation accept protein binders only and reject nucleic binders explicitly.
+
 ### Which backends provide what
 
 | | `proteinhunter` | `af3` | `esmfold2` | Docker |

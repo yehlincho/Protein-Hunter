@@ -65,6 +65,7 @@ class ESMFold2Validator(BaseValidator):
         compute_apo_rmsd: bool = True,
         include_rosetta_metrics: bool = False,
         msa_binder: bool = False,
+        binder_type: str = "protein",
         **kwargs,
     ):
         super().__init__(output_dir=output_dir, device=device, **kwargs)
@@ -80,6 +81,9 @@ class ESMFold2Validator(BaseValidator):
                 "scored here gets no framework evolutionary signal; cross-validate with "
                 "--mode af3 (or boltz) before trusting the number."
             )
+        if binder_type not in ("protein", "antibody", "dna", "rna"):
+            raise ValueError(f"Unsupported binder_type: {binder_type}")
+        self.binder_type = "protein" if binder_type == "antibody" else binder_type
         self.model_id = model_id
         self.num_loops = num_loops
         self.num_sampling_steps = num_sampling_steps
@@ -89,7 +93,7 @@ class ESMFold2Validator(BaseValidator):
         self.api_url = api_url
         self.api_token = api_token
         self.fast_model = fast_model
-        self.compute_apo_rmsd = compute_apo_rmsd
+        self.compute_apo_rmsd = compute_apo_rmsd and self.binder_type == "protein"
         self.include_rosetta_metrics = include_rosetta_metrics
         self.folder = None
 
@@ -128,7 +132,7 @@ class ESMFold2Validator(BaseValidator):
         nucleic_type: str,
     ):
         """Chain A = binder, B.. = target(s), then ligand(s), then nucleic strand(s)."""
-        chains = [[binder_seq, "A", "protein", {}]]
+        chains = [[binder_seq, "A", self.binder_type, {}]]
         chain_ids = "BCDEFGHIJKLMNOPQRSTUVWXYZ"
         next_idx = 0
 

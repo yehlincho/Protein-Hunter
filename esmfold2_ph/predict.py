@@ -42,11 +42,15 @@ if (
     (_env_lib / "libstdc++.so.6").exists()
     and str(_env_lib) not in os.environ.get("LD_LIBRARY_PATH", "").split(os.pathsep)
     and os.environ.get("PH_NO_LD_REEXEC") != "1"
+    and sys.argv[0] not in ("", "-")
 ):
     os.environ["LD_LIBRARY_PATH"] = os.pathsep.join(
         [str(_env_lib)] + [p for p in [os.environ.get("LD_LIBRARY_PATH", "")] if p]
     )
-    os.execv(sys.executable, [sys.executable] + sys.argv)
+    # During package import for ``python -m``, sys.argv starts with "-m"
+    # and no longer contains the module name. orig_argv preserves it, along
+    # with interpreter flags and the source passed to ``python -c``.
+    os.execv(sys.executable, [sys.executable, *sys.orig_argv[1:]])
 
 # ---------------------------------------------------------------------------
 # Persist model weights OUTSIDE ~/.cache so routine cache cleanups don't wipe

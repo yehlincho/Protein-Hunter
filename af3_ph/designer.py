@@ -752,7 +752,7 @@ def run_design_cycles(
     buckets: list = None,
     # Sequence design
     save_mpnn_output: bool = False,
-    num_mpnn_samples: int = 1,
+    num_mpnn_samples: int = 2,
     model_type: str = 'protein_mpnn',
     temperature_start: float = 0.1,
     temperature_end: float = 0.001,
@@ -1704,7 +1704,7 @@ def main():
                 protein_msa=args.protein_msa,
                 template_path=args.template_path,
                 template_chain_id=args.template_chain_id,
-                seed=np.random.randint(low=1, high=1e6),
+                seed=np.random.randint(low=1, high=1_000_000),
                 # Predictor
                 buckets=args.buckets,
                 conformer_max_iterations=args.conformer_max_iterations,
@@ -1773,6 +1773,7 @@ def _run_validation(args):
         '--iptm-threshold',    str(args.high_iptm_threshold),
         '--plddt-threshold',   str(args.high_plddt_threshold),
     ]
+    cmd += ['--binder-type', args.binder_type]
     _msa = getattr(args, 'protein_msa', '')
     if _msa:
         if _msa.lower() == 'mmseqs':

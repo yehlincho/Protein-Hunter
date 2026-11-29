@@ -17,12 +17,12 @@ import copy
 sys.path.append(os.path.join(os.path.dirname(__file__), ".."))
 from LigandMPNN.wrapper import LigandMPNNWrapper
 from NAMPNN.wrapper import NAMPNNWrapper
-from hbdesigner_wrapper import HBDesignerWrapper
+from boltz_ph.hbdesigner_wrapper import HBDesignerWrapper
 from boltz_ph.constants import CHAIN_TO_NUMBER
 from utils.metrics import get_CA_and_sequence, np_rmsd  # For apo RMSD calculation
 from utils.convert import calculate_holo_apo_rmsd, convert_cif_files_to_pdb
 
-from model_utils import (
+from boltz_ph.model_utils import (
     extract_cdrs_from_sequence,
     extract_cdrs_from_antibody,
     binder_binds_contacts,
@@ -881,8 +881,12 @@ class ProteinHunter_Boltz:
                 # Use provided sequence as-is
                 initial_seq = a.seq
 
-            for binder_chain in self.binder_chain.split(","):
-                update_binder_sequence(initial_seq, binder_chain, data_cp)
+            initial_strands = initial_seq.split("/")
+            if a.binder_type == "dna" and len(initial_strands) == 1:
+                initial_strands.append(initial_strands[0].translate(str.maketrans("ACGTN", "TGCAN"))[::-1])
+            for chain_index, binder_chain in enumerate(self.binder_chain.split(",")):
+                update_binder_sequence(initial_strands[chain_index], binder_chain, data_cp)
+            initial_seq = "/".join(initial_strands)
 
         print(f"Binder initial sequence length: {binder_length}")
 
@@ -999,8 +1003,12 @@ class ProteinHunter_Boltz:
 
             # Resample initial sequence
             new_seq = sample_seq(binder_length, seq_type=a.binder_type, exclude_P=a.exclude_P, frac_X=current_percent_X/100)
-            for binder_chain in self.binder_chain.split(","):
-                update_binder_sequence(new_seq, binder_chain, data_cp)
+            retry_strands = [new_seq]
+            if a.binder_type == "dna":
+                retry_strands.append(new_seq.translate(str.maketrans("ACGTN", "TGCAN"))[::-1])
+            for chain_index, binder_chain in enumerate(self.binder_chain.split(",")):
+                update_binder_sequence(retry_strands[chain_index], binder_chain, data_cp)
+            initial_seq = "/".join(retry_strands)
             print("updated binder sequence:", data_cp)
             clean_memory()
 
@@ -1147,9 +1155,12 @@ class ProteinHunter_Boltz:
                 # Process sequence into data dictionary based on type
                 if a.binder_type == "dna":
                     seq_parts = seq_str.split('/')
+                    designed_strands = []
                     for bc in self.binder_chain.split(","):
-                        s_seq = seq_parts[CHAIN_TO_NUMBER[bc]].translate(str.maketrans("acgtx", "ACGTN"))
-                        update_binder_sequence(s_seq, bc, sample_data_cp)
+                        strand = seq_parts[CHAIN_TO_NUMBER[bc]].translate(str.maketrans("acgtx", "ACGTN"))
+                        update_binder_sequence(strand, bc, sample_data_cp)
+                        designed_strands.append(strand)
+                    s_seq = "/".join(designed_strands)
                 elif a.binder_type == "rna":
                     s_seq = seq_str.split("/")[0].translate(str.maketrans("bdhuy", "ACGUN"))
                     update_binder_sequence(s_seq, self.binder_chain, sample_data_cp)
@@ -1466,7 +1477,7 @@ class ProteinHunter_Boltz:
             
         elif best_structure is None:
             print(
-                f"\nNo structure was generated for run {run_id} (no eligible best design with <= 20% alanine)."
+                f"\nNo design passed the quality and sequence filters for run {run_id}."
             )
 
         # Finalize best metrics for CSV

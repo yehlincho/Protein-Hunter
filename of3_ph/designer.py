@@ -245,7 +245,7 @@ def run_design_cycles(
     ligand_smiles: list = None,
     ligand_ccd: list = None,
     seed: int = None,
-    num_mpnn_samples: int = 1,
+    num_mpnn_samples: int = 2,
     model_type: str = "protein_mpnn",
     mpnn_fixed_residues: str = "",  # antibody: framework held fixed, CDRs redesigned
     temperature_start: float = 0.1,
@@ -371,7 +371,7 @@ def run_design_cycles(
 
         # Translate NAMPNN output if needed
         if binder_type == "dna":
-            seqs = [s.translate(str.maketrans("acgtx", "ACGTN")) for s in seqs]
+            seqs = [s.split("/")[0].translate(str.maketrans("acgtx", "ACGTN")) for s in seqs]
         elif binder_type == "rna":
             seqs = [s.split("/")[0].translate(str.maketrans("bdhuy", "ACGUN")) for s in seqs]
         else:
@@ -488,13 +488,17 @@ def run_design_cycles(
 
             # ── High-quality gate ──────────────────────────────────
             plddt_val = metrics.get("plddt", 0.0)
-            plddt_ok = norm_plddt(plddt_val) > high_plddt_threshold
+            plddt_score = norm_plddt(plddt_val)
+            plddt_ok = plddt_score is not None and plddt_score > high_plddt_threshold
 
             _ipsae_like = {"ipsae_min", "ipsae_max", "ipsae_mean", "max_ipsae_min"}
 
             def _metric_ok():
                 if selection_metric in _ipsae_like:
                     return metrics.get("ipsae_min", 0.0) > high_ipsae_threshold
+                elif selection_metric in ("complex_plddt", "complex_iplddt"):
+                    score = norm_plddt(metrics.get(selection_metric))
+                    return score is not None and score > high_plddt_threshold
                 elif selection_metric in higher_is_better_metrics:
                     return metrics.get(selection_metric, 0.0) > high_iptm_threshold
                 elif selection_metric in lower_is_better_metrics:
