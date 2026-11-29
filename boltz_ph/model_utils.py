@@ -1,5 +1,6 @@
 import gc
 import os
+import contextlib
 import random
 import sys
 import warnings
@@ -51,6 +52,11 @@ from boltz.model.models.boltz2 import Boltz2
 
 import re
 from anarci import anarci
+from utils.antibody_utils import (
+    extract_cdrs_from_sequence as _extract_cdrs_shared,
+    extract_cdrs_from_antibody as _extract_cdrs_antibody,
+    IMGT_CDRS,
+)
 
 warnings.filterwarnings("ignore", message=".*requires_grad=True.*")
 warnings.filterwarnings(
@@ -61,67 +67,9 @@ warnings.filterwarnings(
 
 alphabet = list[str]("XXARNDCQEGHILKMFPSTWYV-")
 
-IMGT_CDRS = {
-    "CDR1": (27, 38),
-    "CDR2": (56, 65),
-    "CDR3": (105, 117),
-}
-
-def extract_cdrs_from_sequence(sequence, cdr_def=IMGT_CDRS):
-    results = anarci([("seq1", sequence)], scheme="imgt")
-
-    
-    numbering = results[0][0][0][0]  
-
-    full_sequence = []
-    imgt_to_actual = {}
-    actual_pos = 0
-
-    for (pos, ins), aa in numbering:
-        if aa == "-":
-            continue
-
-        full_sequence.append(aa)
-
-        imgt_to_actual[(pos, ins)] = actual_pos
-        actual_pos += 1
-
-    full_sequence = "".join(full_sequence)
-
-    cdr_sequences = {}
-    cdr_positions = {}
-
-    for cdr, (start, end) in cdr_def.items():
-        seq = []
-        positions = []
-
-        for (pos, ins), aa in numbering:
-            if aa == "-":
-                continue
-            if start <= pos <= end:
-                seq.append(aa)
-                positions.append(imgt_to_actual[(pos, ins)])
-
-        cdr_sequences[cdr] = "".join(seq)
-        cdr_positions[cdr] = (min(positions), max(positions)) if positions else None
-
-    # Mask CDRs
-    cdr_positions_list = []
-    for k, v in cdr_positions.items():
-        print(f"{k}: {v}")
-        if v:
-            cdr_positions_list.extend(range(v[0], v[1] + 1))
-    
-
-    masked = list(full_sequence)
-    for pos in cdr_positions.values():
-        if pos:
-            for i in range(pos[0], pos[1] + 1):
-                masked[i] = "X"
-
-    masked_sequence = "".join(masked)
-
-    return full_sequence, masked_sequence, cdr_sequences,  cdr_positions_list   
+# Re-export from shared utils so existing imports still work
+extract_cdrs_from_sequence = _extract_cdrs_shared
+extract_cdrs_from_antibody = _extract_cdrs_antibody
 
 
 
@@ -429,10 +377,21 @@ def get_boltz_model(
     model_version: str = "boltz2",
     grad_enabled=True,
     no_potentials=True,
+    shape_obj_file: Optional[str] = None,
+    shape_voxel_size: float = 1.5,
+    shape_sdf_weight: float = 1.0,
+    shape_chamfer_weight: float = 0.5,
+    shape_guidance_weight: float = 0.5,
+    shape_guidance_interval: int = 4,
 ) -> Boltz2:
     """Loads and configures the Boltz model based on arguments."""
     torch.set_grad_enabled(grad_enabled)
-    torch.set_float32_matmul_precision("highest")
+    # Match upstream boltz exactly (github.com/jwohlwend/boltz, src/boltz/main.py:1046):
+    # it sets "highest" here and gets its speed from bf16-mixed autocast in the Trainer
+    # instead (main.py:1149). TF32 ("high") measures 1.50x on its own and 1.56x stacked
+    # with bf16 vs 1.39x for bf16 alone, but it is our deviation, not upstream behaviour,
+    # so it stays opt-in via PH_MATMUL_PRECISION=high.
+    torch.set_float32_matmul_precision(os.environ.get("PH_MATMUL_PRECISION", "highest"))
     
     # Setup diffusion parameters
     diffusion_params = Boltz2DiffusionParams()
@@ -446,6 +405,15 @@ def get_boltz_model(
         steering_args.guidance_update = False
     else:
         print("use potentials")
+    # Optional shape-container potential (purely additive, off by default)
+    if shape_obj_file is not None:
+        steering_args.shape_obj_file = shape_obj_file
+        steering_args.shape_voxel_size = shape_voxel_size
+        steering_args.shape_sdf_weight = shape_sdf_weight
+        steering_args.shape_chamfer_weight = shape_chamfer_weight
+        steering_args.shape_guidance_weight = shape_guidance_weight
+        steering_args.shape_guidance_interval = shape_guidance_interval
+        print(f"shape potential enabled: {shape_obj_file}")
 
     # Setup pairformer arguments
     pairformer_args = (
@@ -496,6 +464,12 @@ def get_boltz_model(
         )
     else:
         raise ValueError(f"Unknown Boltz model version: {model_version}")
+
+    model_module.eval()
+    if device is not None and str(device).startswith("cuda"):
+        gpu_idx = int(str(device).split(":")[-1])
+        torch.cuda.set_device(gpu_idx)
+        model_module = model_module.to(device)
 
     return model_module
 
@@ -647,10 +621,122 @@ def get_batch(
                 inference_pocket=None,
             )
 
+    # Gumbel soft init applies ONLY to the cycle-0 seed prediction. From cycle 1 on, res_type
+    # carries the discrete sequence MPNN just designed, and overwriting it with fresh noise
+    # destroys the optimisation loop -- the first implementation did exactly that (457 firings
+    # over 221 cycles, ~2 per cycle) and every run flatlined at ipsae 0.00. The pipeline sets
+    # PH_GUMBEL_SCALE only while the cycle-0 prediction is being built, so this fires once
+    # per run and never overwrites an MPNN-designed sequence.
+    _gs = os.environ.get("PH_GUMBEL_SCALE")
+    if _gs:
+        _seed = os.environ.get("PH_GUMBEL_SEED")
+        batch = apply_gumbel_res_type(
+            batch, scale=float(_gs),
+            omit_aa=os.environ.get("PH_GUMBEL_OMIT", "C"),
+            seed=int(_seed) if _seed else None,
+        )
+
     if keep_record:
         batch["record"] = target.record
 
     return batch, structure
+
+def apply_gumbel_res_type(batch, scale: float, omit_aa: str = "C",
+                          seed: int | None = None, binder_asym: int = 0):
+    """Seed the binder chain's res_type with softmax(scale * Gumbel) instead of one-hot.
+
+    ProteinHunter's default initialisation writes a discrete token string (a fraction of
+    positions as the UNK token 'X', the rest random amino acids), so every position starts
+    as a hard one-hot. BoltzDesign / BoltzHunter instead overwrite the res_type TENSOR with
+    a soft distribution, giving the trunk a low-commitment, continuous starting point.
+    This reproduces that (boltzhunter/pose.py::_gumbel_res_type).
+
+    Differences from the BoltzHunter version, both deliberate:
+      * the soft distribution is spread over the 20 canonical amino acids only (token ids
+        2..21 of Boltz's 33-token vocabulary); non-residue tokens keep probability 0,
+        rather than being included in the softmax and then masked.
+      * the target chains are left untouched -- overwriting them would destroy the target.
+
+    Opt-in. Off unless PH_GUMBEL_SCALE is set, so existing campaigns are unaffected.
+    """
+    import numpy as _np
+    import torch as _torch
+    from boltz.data import const as _const
+
+    if "res_type" not in batch or "asym_id" not in batch:
+        print("[gumbel] res_type/asym_id absent from batch - skipping")
+        return batch
+
+    rep = batch["res_type"]
+    as_float = rep.dtype.is_floating_point
+    rep = rep.clone().float()
+    sel = batch["asym_id"] == binder_asym
+    if sel.sum() == 0:
+        print(f"[gumbel] no tokens with asym_id=={binder_asym} - skipping")
+        return batch
+
+    width = rep.shape[-1]
+    aa3 = ["ALA","ARG","ASN","ASP","CYS","GLN","GLU","GLY","HIS","ILE",
+           "LEU","LYS","MET","PHE","PRO","SER","THR","TRP","TYR","VAL"]
+    ids = [_const.token_ids[a] for a in aa3 if a in _const.token_ids]
+    allowed = _torch.zeros(width, dtype=_torch.bool)
+    allowed[_torch.tensor(ids)] = True
+    three = {"A":"ALA","R":"ARG","N":"ASN","D":"ASP","C":"CYS","Q":"GLN","E":"GLU",
+             "G":"GLY","H":"HIS","I":"ILE","L":"LEU","K":"LYS","M":"MET","F":"PHE",
+             "P":"PRO","S":"SER","T":"THR","W":"TRP","Y":"TYR","V":"VAL"}
+    for aa in (omit_aa or ""):
+        t = three.get(aa.upper())
+        if t in _const.token_ids:
+            allowed[_const.token_ids[t]] = False
+
+    n = int(sel.sum())
+    rng = _np.random.default_rng(seed)
+    g = _torch.from_numpy(rng.gumbel(size=(n, width))).float().to(rep.device)
+    g = g.masked_fill(~allowed.to(rep.device), -1e9)     # keep non-AA tokens at ~0
+    soft = _torch.softmax(scale * g, dim=-1)
+    rep[sel] = soft
+    batch["res_type"] = rep if as_float else rep
+    print(f"[gumbel] soft res_type on {n} binder tokens "
+          f"(scale={scale}, omit={omit_aa or 'none'}, seed={seed}, "
+          f"{int(allowed.sum())} amino acids in the simplex)")
+
+    # ── optional: mirror the simplex into the MSA profile ────────────────────
+    # The trunk embeds the binder TWICE (trunkv2.py:191-194): once through
+    # res_type_encoding(res_type) and once through msa_profile_encoding(profile).
+    # The binder chain is single-sequence ("msa": "empty", pipeline.py:267), so the
+    # featurizer's  profile = one_hot(msa).float().mean(dim=0)  (featurizerv2.py:1621)
+    # collapses to the ONE-HOT of the random percent_X sequence Gumbel was meant to
+    # replace. Writing res_type alone therefore hands the trunk a soft simplex and a
+    # hard one-hot of a DIFFERENT, random sequence at the same time. Setting
+    # PH_GUMBEL_PROFILE=1 writes the same distribution into profile so both inputs
+    # agree. Opt-in, default OFF, so running campaigns are untouched.
+    if os.environ.get("PH_GUMBEL_PROFILE", "").lower() in ("1", "true", "yes", "on"):
+        prof = batch.get("profile")
+        if prof is None:
+            print("[gumbel] PH_GUMBEL_PROFILE set but 'profile' absent from batch - skipping")
+        elif prof.shape[:-1] != rep.shape[:-1] or prof.shape[-1] != width:
+            print(f"[gumbel] PH_GUMBEL_PROFILE: profile shape {tuple(prof.shape)} does not "
+                  f"match res_type {tuple(rep.shape)} - skipping")
+        else:
+            prof = prof.clone().float()
+            prof[sel] = soft.to(prof.device)
+            batch["profile"] = prof
+            # deletion_mean is deliberately left alone: it is
+            # mean over MSA rows of (pi/2)*arctan(deletions/3) (featurizerv2.py:1623-1624)
+            # and a single-sequence chain has no insertions, so these rows are already
+            # exactly 0. Zeroing them would be a no-op; asserting it instead makes a
+            # regression visible rather than silently papered over.
+            dm = batch.get("deletion_mean")
+            if dm is not None and dm.shape[:1] == rep.shape[:1]:
+                _mx = float(dm[sel].abs().max()) if n else 0.0
+                if _mx > 1e-6:
+                    print(f"[gumbel] NOTE: binder deletion_mean is not 0 (max {_mx:.3g}); "
+                          f"the binder chain was expected to be single-sequence")
+            print(f"[gumbel] soft profile on {n} binder tokens "
+                  f"(PH_GUMBEL_PROFILE=1; deletion_mean left at its featurized value)")
+    return batch
+
+
 
 def process_msa(chain_id: str, sequence: str, msa_dir: Path) -> Path:
     """Process MSA for a single chain using MMseqs2 and return path to .npz file."""
@@ -658,29 +744,40 @@ def process_msa(chain_id: str, sequence: str, msa_dir: Path) -> Path:
     env_dir = msa_chain_dir.with_name(f"{msa_chain_dir.name}_env")
     env_dir.mkdir(exist_ok=True)
 
-    # Run MSA
-    unpaired_msa = run_mmseqs2(
-        [sequence],
-        str(msa_chain_dir),
-        use_env=True,
-        use_pairing=False,
-        host_url="https://api.colabfold.com",
-        pairing_strategy="greedy",
-    )
-
-    # Save MSA results (.a3m)
     msa_a3m_path = env_dir / "msa.a3m"
-    msa_a3m_path.write_text(unpaired_msa[0])
-
-    # Process MSA (.a3m) into Boltz .npz format
     msa_npz_path = env_dir / "msa.npz"
-    if not msa_npz_path.exists():
-        msa = parse_a3m(
-            msa_a3m_path,
-            taxonomy=None,
-            max_seqs=4096,
-        )
-        msa.dump(msa_npz_path)
+
+    if msa_npz_path.exists():
+        print(f"[MSA] Using cached MSA: {msa_npz_path}")
+        return msa_npz_path
+
+    # Cross-run cache keyed on the sequence (utils/msa_cache.py). The a3m below is
+    # otherwise written inside this run's output dir, so the next campaign against
+    # the same target re-runs the ColabFold search from scratch.
+    if not msa_a3m_path.exists():
+        from utils import msa_cache
+
+        if not msa_cache.lookup(sequence, msa_a3m_path):
+            unpaired_msa = run_mmseqs2(
+                [sequence],
+                str(msa_chain_dir),
+                use_env=True,
+                # Unpaired on purpose: every ProteinHunter target is either a single
+                # entity (nothing to pair) or two unrelated proteins in a bispecific
+                # job, where a paired MSA would assert a complex that does not exist.
+                use_pairing=False,
+                host_url="https://api.colabfold.com",
+                pairing_strategy="greedy",
+            )
+            msa_a3m_path.write_text(unpaired_msa[0])
+            msa_cache.store(sequence, msa_a3m_path)
+
+    msa = parse_a3m(
+        msa_a3m_path,
+        taxonomy=None,
+        max_seqs=4096,
+    )
+    msa.dump(msa_npz_path)
 
     return msa_npz_path
 
@@ -731,6 +828,8 @@ def run_prediction(
     current_shifted_motifs=None, # The randomized positions
     original_motif_sequences=None,
     binder_length=None,
+    mask_inter_chain_pair_features=False,
+    masked_chain_pairs=None,
 ):
     """Parses data, generates batch, and runs a single Boltz prediction step."""
     # 1. Update sequence if provided
@@ -769,7 +868,9 @@ def run_prediction(
         boltz_model_version=boltz_model_version,
         pocket_conditioning=pocket_conditioning,
     )
-    
+
+    asym_ids = batch["asym_id"].numpy() if "asym_id" in batch else None
+
     # 4. Move batch to device
     batch = {k: v.unsqueeze(0).to(device) for k, v in batch.items()}
     
@@ -809,17 +910,32 @@ def run_prediction(
         batch = motif_scaffolding_template(batch, batches, current_shifted_motifs)
 
     # 5. Run prediction
-    output = boltz_model.predict_step(
-        batch,
-        batch_idx=0,
-        dataloader_idx=0,
-        randomly_kill_helix_feature=randomly_kill_helix_feature,
-        negative_helix_constant=negative_helix_constant,
-        binder_chain=binder_chain,
-        logmd=logmd,
-        structure=structure,
+    # Stock Boltz-2 runs inference under Lightning's "bf16-mixed" (src/boltz/main.py:1269:
+    # precision=32 for boltz1, "bf16-mixed" for boltz2), which is just autocast(bfloat16).
+    # Calling predict_step directly bypasses the Trainer, so without this wrapper boltz2 runs
+    # in full fp32 -- slower than upstream's own default. Matches upstream for boltz2 and
+    # leaves boltz1 in fp32. PH_AUTOCAST=off restores the unwrapped path.
+    _ac = os.environ.get("PH_AUTOCAST", "auto").lower()
+    _use_bf16 = (_ac == "bf16") or (
+        _ac == "auto" and str(boltz_model_version) != "boltz1"
+        and getattr(batch.get("res_type", None), "is_cuda", False)
     )
-    return output, structure
+    _ctx = (torch.autocast("cuda", dtype=torch.bfloat16) if _use_bf16
+            else contextlib.nullcontext())
+    with _ctx:
+        output = boltz_model.predict_step(
+            batch,
+            batch_idx=0,
+            dataloader_idx=0,
+            randomly_kill_helix_feature=randomly_kill_helix_feature,
+            negative_helix_constant=negative_helix_constant,
+            binder_chain=binder_chain,
+            logmd=logmd,
+            structure=structure,
+            mask_inter_chain_pair_features=mask_inter_chain_pair_features,
+            masked_chain_pairs=masked_chain_pairs,
+        )
+    return output, structure, asym_ids
 
 
 def save_pdb(structure, coords, plddts, filename):
@@ -827,7 +943,8 @@ def save_pdb(structure, coords, plddts, filename):
     structure.atoms["coords"] = (
         coords[0].detach().cpu().numpy()[: structure.atoms["coords"].shape[0]]
     )
-    
+    if isinstance(plddts, torch.Tensor):
+        plddts = plddts.detach().cpu().numpy()
     with open(filename, "w") as f:
         f.write(to_pdb(structure, plddts, boltz2=True))
 
@@ -842,12 +959,41 @@ def design_sequence(
     temperature=0.02,
     fixed_residues="",
     num_samples=1,
+    use_argmax=False,
+    seed=111,
 ):
-    """Runs the LigandMPNN (or SolubleMPNN) sequence design wrapper."""
+    """Runs the LigandMPNN (or SolubleMPNN) sequence design wrapper.
+
+    When use_argmax=True, retrieves raw log_probs and returns the greedy
+    argmax sequence (same approach as boltzcycle_af3.py) instead of
+    stochastic temperature sampling.
+
+    seed controls MPNN sampling. Historically hardcoded to 111; pass a varying
+    value (per cycle/design) for more sampling diversity across the campaign.
+    """
+    if use_argmax:
+        seqs, log_probs = designer.run(
+            model_type=model_type,
+            pdb_path=pdb_file,
+            seed=seed,
+            chains_to_design=chains_to_design,
+            bias_AA=bias_AA,
+            omit_AA=omit_AA,
+            num_samples=1,
+            return_logits=True,
+            argmax_decode=True,
+            extra_args={
+                "--temperature": temperature,
+                "--batch_size": 1,
+                "--fixed_residues": fixed_residues,
+            },
+        )
+        return seqs, log_probs
+
     seq, logits = designer.run(
         model_type=model_type,
         pdb_path=pdb_file,
-        seed=111, # Fixed seed for reproducibility per design tool
+        seed=seed,
         chains_to_design=chains_to_design,
         bias_AA=bias_AA,
         omit_AA=omit_AA,

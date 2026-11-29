@@ -285,7 +285,9 @@ def run_mmseqs2(
         )
 
     # Set up headers
-    headers = {"User-Agent": "boltz"}
+    # NOTE: the public colabfold MSA server (api.colabfold.com) tarpits/blocks the
+    # "boltz" User-Agent (requests hang until timeout). Any other UA works normally.
+    headers = {"User-Agent": "ProteinHunter/1.0"}
 
     # Set up authentication
     if has_basic_auth:
@@ -303,7 +305,7 @@ def run_mmseqs2(
         """Standard library replacement for requests.get/post"""
         req_data = parse.urlencode(data).encode() if data else None
         req = request.Request(url, data=req_data, headers=headers, method=method)
-        with request.urlopen(req, timeout=6.02) as response:
+        with request.urlopen(req, timeout=60) as response:
             return response.read(), response.getcode()
 
     def submit(seqs, mode, N=101):
@@ -324,11 +326,14 @@ def run_mmseqs2(
                 return json.loads(body.decode())
             except Exception as e:
                 error_count += 1
-                logger.warning(f"Error while fetching result from MSA server. Retrying... ({error_count}/5)")
+                is_429 = "429" in str(e)
+                wait = min(60 * 2 ** (error_count - 1), 600) if is_429 else 5
+                logger.warning(f"Error while fetching result from MSA server. Retrying... ({error_count}/10)")
                 logger.warning(f"Error: {e}")
-                if error_count > 5:
+                if error_count > 10:
                     raise Exception("Too many failed attempts for the MSA generation request.")
-                time.sleep(5)
+                logger.warning(f"Waiting {wait}s before retry...")
+                time.sleep(wait)
 
     def status(ID):
         error_count = 0
@@ -339,8 +344,8 @@ def run_mmseqs2(
                 return json.loads(body.decode())
             except Exception as e:
                 error_count += 1
-                logger.warning(f"Error while fetching result from MSA server. Retrying... ({error_count}/5)")
-                if error_count > 5:
+                logger.warning(f"Error while fetching result from MSA server. Retrying... ({error_count}/10)")
+                if error_count > 10:
                     raise Exception("Too many failed attempts for the MSA generation request.")
                 time.sleep(5)
 
@@ -355,8 +360,8 @@ def run_mmseqs2(
                 break
             except Exception as e:
                 error_count += 1
-                logger.warning(f"Error while fetching result from MSA server. Retrying... ({error_count}/5)")
-                if error_count > 5:
+                logger.warning(f"Error while fetching result from MSA server. Retrying... ({error_count}/10)")
+                if error_count > 10:
                     raise Exception("Too many failed attempts for the MSA generation request.")
                 time.sleep(5)
 
@@ -469,17 +474,33 @@ def process_msa(chain_id: str, sequence: str, msa_dir: Path) -> Path:
     env_dir = msa_chain_dir.with_name(f"{msa_chain_dir.name}_env")
     env_dir.mkdir(exist_ok=True, parents=True)
 
+    msa_a3m_path = env_dir / "msa.a3m"
+
+    # Cross-run cache keyed on the SEQUENCE (utils/msa_cache.py).
+    #
+    # Deliberately no `msa_a3m_path.exists()` short-circuit: that path is
+    # <msa_dir>/<chain_id>_env/msa.a3m, keyed on chain_id alone. Reusing it would
+    # serve chain A's previous alignment for a different sequence whenever the same
+    # chain_id and msa_dir are reused with new input -- which happens in
+    # validation/af3_validator.py (fixed msa_dir, chain_id "A") and whenever an
+    # --output-dir is reused. The cache lookup below is sequence-keyed and safe.
+    from utils import msa_cache
+
+    if msa_cache.lookup(sequence, msa_a3m_path):
+        return msa_a3m_path
+
     unpaired_msa = run_mmseqs2(
         [sequence],
         str(msa_chain_dir),
         use_env=True,
+        # Unpaired on purpose -- see the matching note in boltz_ph/model_utils.py.
         use_pairing=False,
         host_url="https://api.colabfold.com",
         pairing_strategy="greedy",
     )
 
-    msa_a3m_path = env_dir / "msa.a3m"
     msa_a3m_path.write_text(unpaired_msa[0])
+    msa_cache.store(sequence, msa_a3m_path)
 
     return msa_a3m_path
 

@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools >= 61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "proteinhunter"
+version = "0.1.0"
+requires-python = ">=3.10,<3.13"
+description = "Protein Hunter — computational protein binder design pipeline"
+# Runtime deps are managed by setup.sh / environment.yml / Docker.
+# This pyproject.toml exists so `pip install -e .` makes all local packages
+# importable from anywhere (scripts/, Docker, etc.) without PYTHONPATH hacks.
+dependencies = []
+
+[tool.setuptools.packages.find]
+where = ["."]
+# boltz_ph is excluded — it has its own pyproject.toml and is installed separately.
+include = ["af3_ph*", "chai_ph*", "utils*", "validation*", "LigandMPNN*"]

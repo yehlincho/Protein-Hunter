@@ -1,0 +1,37 @@
+.git/
+.conda/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.egg-info/
+
+# Result dirs (volume-mounted at runtime)
+results/
+results_*/
+*_results/
+af3_ph_results/
+
+# Large data / archives
+*.pt
+*.zip
+*.pkl
+*.npz
+d_aa_pdb/
+d_aa_pdb_no_ptm/
+cycle0_structures/
+msas/
+design_iteration-*/
+
+# Model weights (volume-mounted at runtime)
+LigandMPNN/model_params/
+
+# Jupyter / notebooks
+.ipynb_checkpoints/
+*.ipynb
+
+# Misc
+wandb/
+*.log
+output.png
+None_contact_map.png

@@ -41,9 +41,10 @@ def run_mmseqs2(  # noqa: PLR0912, D103, C901, PLR0915
             "Please use only one authentication method."
         )
 
-    # Set header agent as boltz
+    # NOTE: api.colabfold.com tarpits/blocks the "boltz" User-Agent (requests hang
+    # until timeout). Use a neutral UA so MSA generation works.
     headers = {}
-    headers["User-Agent"] = "boltz"
+    headers["User-Agent"] = "ProteinHunter/1.0"
 
     # Set up authentication
     auth = None

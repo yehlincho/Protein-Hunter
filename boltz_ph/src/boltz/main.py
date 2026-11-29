@@ -155,6 +155,13 @@ class BoltzSteeringParams:
     physical_guidance_update: bool = False
     contact_guidance_update: bool = True
     num_gd_steps: int = 20
+    # Optional shape-container potential (ShapeContainerPotential)
+    shape_obj_file: Optional[str] = None
+    shape_voxel_size: float = 1.5
+    shape_sdf_weight: float = 1.0
+    shape_chamfer_weight: float = 0.5
+    shape_guidance_weight: float = 0.5
+    shape_guidance_interval: int = 4
 
 
 @rank_zero_only

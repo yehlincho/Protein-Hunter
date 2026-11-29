@@ -4,6 +4,7 @@ import torch
 from scipy import stats
 import time
 
+
 import pyrosetta as pr
 from pyrosetta.rosetta.core.kinematics import MoveMap
 from pyrosetta.rosetta.core.select.residue_selector import ChainSelector
@@ -694,9 +695,10 @@ def get_metrics(results,
         
         for idx2, chain_id in enumerate(chain_ids):
             if chain_id != 'A':
-                # ipSAE returns indices corresponding to target chains
-                # We subtract 1 because index 0 in the metric result usually maps to the first target
-                target_idx = idx2 - 1 
+                # ipsae_min[sample][i][j] is indexed by position in unique_asym_ids=[0,1,2,...].
+                # chain A=asym_id 0 → index 0; chain B=asym_id 1 → index 1; etc.
+                # idx2 in sorted(chain_lengths) equals the asym_id for that chain.
+                target_idx = idx2
                 ipsae_min_values.append(ipsae_min[0][0][target_idx])
                 ipsae_max_values.append(ipsae_max[0][0][target_idx])
                 ipsae_mean_values.append(ipsae_mean[0][0][target_idx])
@@ -734,7 +736,13 @@ def get_metrics(results,
             confidence_metrics['lis'] = lis
             confidence_metrics['predicted_distance_error'] = results.metadata.get('predicted_distance_error')
             confidence_metrics['ptm'] = results.metadata.get('ptm')
-            confidence_metrics['iptm'] = results.metadata.get('iptm')
+            confidence_metrics['iptm_global'] = results.metadata.get('iptm')
+            cp_iptm = results.metadata.get('chain_pair_iptm')
+            if cp_iptm is not None and cp_iptm.shape[-1] > 1:
+                _values = [(float(cp_iptm[0][i]) + float(cp_iptm[i][0])) / 2.0 for i in range(1, cp_iptm.shape[-1])]
+                confidence_metrics['iptm'] = float(np.max(_values)) if _values else results.metadata.get('iptm')
+            else:
+                confidence_metrics['iptm'] = results.metadata.get('iptm')
             confidence_metrics['plddt'] = plddt
 
         # print("iptm: ",results.metadata['iptm'])

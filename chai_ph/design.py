@@ -1,6 +1,6 @@
 import os
+import sys
 import argparse
-from pipeline import ProteinHunter_Chai
 
 
 def parse_args():
@@ -17,11 +17,16 @@ def parse_args():
     sequence_group.add_argument(
         "--percent_X",
         type=int,
-        default=80,
+        default=70,
         help="Percentage of 'X' residues in the initial sequence (0, 50, or 100).",
     )
     sequence_group.add_argument(
         "--seq", type=str, default="", help="Input sequence for the binder chain (optional). If empty, sequence is randomly sampled."
+    )
+    sequence_group.add_argument(
+        "--binder_type", type=str, default="protein",
+        choices=["protein", "antibody"],
+        help="'antibody' enables CDR redesign mode: framework fixed, CDRs redesigned each cycle.",
     )
     sequence_group.add_argument(
         "--min_protein_length", type=int, default=100, help="Minimum length of the designed protein chain."
@@ -65,13 +70,13 @@ def parse_args():
     opt_group.add_argument(
         "--n_trials",
         type=int,
-        default=2,
+        default=10,
         help="Number of independent optimization trials.",
     )
     opt_group.add_argument(
         "--n_cycles",
         type=int,
-        default=8,
+        default=6,
         help="Number of folding/design optimization cycles (steps).",
     )
     opt_group.add_argument(
@@ -142,30 +147,31 @@ def parse_args():
     vis_group.add_argument("--gpu_id", type=int, default=0, help="GPU ID to use.")
 
 
-    af_group = parser.add_argument_group("AlphaFold Settings")
-    af_group.add_argument("--use_alphafold3_validation", action="store_true", default=False)
-    af_group.add_argument(
-        "--alphafold_dir", default=os.path.expanduser("~/alphafold3"), type=str
+    val_group = parser.add_argument_group("Validation Settings")
+    val_group.add_argument(
+        "--validate_with",
+        default="af3",
+        choices=["none", "af3", "af2", "boltz", "chai"],
+        help="Validation model to run after design (default: af3). af2 uses ColabFold (free AF2 weights).",
     )
-    af_group.add_argument("--af3_docker_name", default="alphafold3_yc", type=str)
-    af_group.add_argument(
-        "--af3_database_settings", default="~/alphafold3/alphafold3_data_save", type=str
-    )
-    af_group.add_argument(
-        "--hmmer_path",
-        default="~/.conda/envs/alphafold3_venv",
-        type=str,
-    )
-    af_group.add_argument("--use_msa_for_af3", action="store_true")
-    af_group.add_argument("--work_dir", default="", type=str)
-    af_group.add_argument("--high_iptm_threshold", default=0.8, type=float)
-    af_group.add_argument("--high_plddt_threshold", default=0.8, type=float)
+    val_group.add_argument("--high_iptm_threshold", default=0.8, type=float)
+    val_group.add_argument("--high_plddt_threshold", default=0.8, type=float)
+    val_group.add_argument("--max_alanine_percentage", default=0.2, type=float)
     return parser.parse_args()
 
 
 def main():
     """Main function to run the ProteinHunter pipeline."""
     args = parse_args()
+    # Restrict CUDA to the requested GPU before chai_lab/torch initialize CUDA.
+    # Must happen before importing pipeline (which pulls in chai_lab and torch).
+    # CUDA_DEVICE_ORDER=PCI_BUS_ID ensures device indices match nvidia-smi;
+    # without it, FASTEST_FIRST reorders GPUs and CUDA index N != nvidia-smi index N.
+    os.environ.setdefault("CUDA_DEVICE_ORDER", "PCI_BUS_ID")
+    if "CUDA_VISIBLE_DEVICES" not in os.environ:
+        os.environ["CUDA_VISIBLE_DEVICES"] = str(args.gpu_id)
+        args.gpu_id = 0  # within the restricted view, device is always index 0
+    from pipeline import ProteinHunter_Chai
     protein_hunter = ProteinHunter_Chai(args)
     protein_hunter.run_pipeline()
 

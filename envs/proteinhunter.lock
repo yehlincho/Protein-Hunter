@@ -1,0 +1,292 @@
+absl-py==2.4.0
+aiohappyeyeballs==2.6.1
+aiohttp==3.13.4
+aiosignal==1.4.0
+anarci==1.3
+annotated-types==0.7.0
+antipickle==0.2.0
+antlr4-python3-runtime==4.9.3
+anyio==4.13.0
+argon2-cffi==25.1.0
+argon2-cffi-bindings==25.1.0
+aria2==0.0.1b0
+arrow==1.4.0
+ase==3.28.0
+asttokens @ file:///home/task_177313477426751/croot/asttokens_1773135632938/work
+async-lru==2.3.0
+async-timeout==5.0.1
+attrs==26.1.0
+awscli==1.45.9
+awscrt==0.32.2
+babel==2.18.0
+beartype==0.22.9
+beautifulsoup4==4.15.0
+biopython==1.84
+biopython @ file:///home/conda/feedstock_root/build_artifacts/biopython_1774882026200/work
+biotite==1.2.0
+biotraj==1.2.2
+bleach==6.4.0
+blinker==1.9.0
+-e file:///home/jupyter-yehlin/ProteinHunter/boltz_ph
+boto3==1.43.9
+botocore==1.43.9
+certifi==2026.2.25
+cffi==2.0.0
+chai-lab @ git+https://github.com/sokrypton/chai-lab.git@e0b45d4786bf4e64309ab86b67c87971b6998775
+charset-normalizer==3.4.6
+chembl-structure-pipeline==1.2.2
+chex==0.1.90
+click==8.1.7
+colabdesign @ git+https://github.com/sokrypton/ColabDesign.git@e31a56fe1d9b4de25c8697f3a28b75892941cc72
+colorama==0.4.6
+comm @ file:///home/task_176311912485839/conda-bld/comm_1763119193329/work
+contourpy==1.3.2
+cuda-bindings==12.9.6
+cuda-pathfinder==1.5.0
+cuda-python==12.9.0
+cuda-toolkit==13.0.2
+cycler==0.12.1
+debugpy @ file:///home/task_176242089189943/conda-bld/debugpy_1762421640390/work
+decorator @ file:///home/task_175734097812358/conda-bld/decorator_1757341231906/work
+deepspeed==0.19.0
+defusedxml==0.7.1
+dm-haiku==0.0.17
+dm-tree==0.1.8
+docker-pycreds==0.4.0
+docutils==0.19
+einops==0.8.0
+einx==0.3.0
+equinox==0.13.6
+exceptiongroup @ file:///home/task_176156033398806/conda-bld/exceptiongroup_1761560346388/work
+executing @ file:///home/task_175706097762404/conda-bld/executing_1757061230060/work
+fairscale==0.4.13
+fastjsonschema==2.21.2
+filelock==3.25.2
+flask==3.1.3
+fonttools==4.62.1
+fqdn==1.5.1
+freesasa==2.2.1
+frozendict==2.4.7
+frozenlist==1.8.0
+fsspec==2026.2.0
+func-timeout==4.3.5
+gemmi==0.7.5
+generate-chroma==1.0.0
+gitdb==4.0.12
+gitpython==3.1.46
+h11==0.16.0
+hf-xet==1.5.1
+hjson==3.1.0
+httpcore==1.0.9
+httpx==0.28.1
+huggingface-hub==0.36.2
+hydra-core==1.3.2
+idna==3.11
+ihm==2.9
+ijson==3.5.0
+immutabledict==4.3.1
+iniconfig==2.3.0
+intel-cmplr-lib-ur==2026.0.0
+intel-openmp==2026.0.0
+ipykernel @ file:///home/task_177261241762622/croot/ipykernel_1772612455856/work
+ipython @ file:///croot/ipython_1734548052611/work
+ipywidgets==8.1.8
+isoduration==20.11.0
+itsdangerous==2.2.0
+jax==0.6.2
+jaxlib==0.6.2
+jaxtyping==0.3.7
+jedi @ file:///croot/jedi_1733987392413/work
+jinja2==3.1.6
+jmespath==1.1.0
+jmp==0.0.4
+joblib==1.5.3
+json5==0.15.0
+jsonpointer==3.1.1
+jsonschema==4.26.0
+jsonschema-specifications==2025.9.1
+jupyter-builder==1.0.2
+jupyter-client @ file:///home/task_176839861415005/croot/jupyter_client_1768399003944/work
+jupyter-core @ file:///home/task_176458821174145/conda-bld/jupyter_core_1764588287078/work
+jupyter-events==0.12.1
+jupyter-lsp==2.3.1
+jupyter-server==2.20.0
+jupyter-server-terminals==0.5.4
+jupyterlab==4.6.0
+jupyterlab-pygments==0.3.0
+jupyterlab-server==2.28.0
+jupyterlab-widgets==3.0.16
+kalign-python==3.5.1
+kiwisolver==1.5.0
+lark==1.3.1
+lightning-utilities==0.15.3
+llvmlite==0.46.0
+lmdb==2.2.0
+logmd==0.1.45
+markdown-it-py==4.0.0
+markupsafe==3.0.3
+mashumaro==3.14
+matplotlib==3.10.8
+matplotlib-inline @ file:///home/task_176277917297058/conda-bld/matplotlib-inline_1762779216380/work
+mdurl==0.1.2
+memory-profiler==0.61.0
+mistune==3.3.2
+mkl==2026.0.0
+ml-collections==1.1.0
+ml-dtypes==0.6.0
+modelcif==1.2
+mpmath==1.3.0
+msgpack==1.1.2
+multidict==6.7.1
+mypy-extensions==1.1.0
+nbclient==0.11.0
+nbconvert==7.17.1
+nbformat==5.10.4
+nest-asyncio @ file:///croot/nest-asyncio_1708532673751/work
+networkx==3.4.2
+nglview==4.0.1
+ninja==1.13.0
+notebook==7.6.0
+notebook-shim==0.2.4
+numba==0.64.0
+numpy @ file:///home/conda/feedstock_root/build_artifacts/numpy_1747544640217/work/dist/numpy-2.2.6-cp310-cp310-linux_x86_64.whl
+nvidia-cublas==13.1.0.3
+nvidia-cublas-cu12==12.1.3.1
+nvidia-cuda-cupti==13.0.85
+nvidia-cuda-cupti-cu12==12.1.105
+nvidia-cuda-nvrtc==13.0.88
+nvidia-cuda-nvrtc-cu12==12.1.105
+nvidia-cuda-runtime==13.0.96
+nvidia-cuda-runtime-cu12==12.1.105
+nvidia-cudnn-cu12==9.1.0.70
+nvidia-cudnn-cu13==9.19.0.56
+nvidia-cufft==12.0.0.61
+nvidia-cufft-cu12==11.0.2.54
+nvidia-cufile==1.15.1.6
+nvidia-curand==10.4.0.35
+nvidia-curand-cu12==10.3.2.106
+nvidia-cusolver==12.0.4.66
+nvidia-cusolver-cu12==11.4.5.107
+nvidia-cusparse==12.6.3.3
+nvidia-cusparse-cu12==12.1.0.106
+nvidia-cusparselt-cu13==0.8.0
+nvidia-cutlass==3.8.0.0
+nvidia-nccl-cu12==2.21.5
+nvidia-nccl-cu13==2.28.9
+nvidia-nvjitlink==13.0.88
+nvidia-nvjitlink-cu12==12.9.86
+nvidia-nvshmem-cu13==3.4.5
+nvidia-nvtx==13.0.85
+nvidia-nvtx-cu12==12.1.105
+omegaconf==2.3.0
+onemkl-license==2026.0.0
+openfold3==0.4.1
+openmm==8.3.1
+opt-einsum==3.4.0
+optax==0.2.8
+overrides==7.7.0
+packaging @ file:///home/conda/feedstock_root/build_artifacts/bld/rattler-build_packaging_1769093650/work
+pandas==2.3.3
+pandera==0.30.1
+pandocfilters==1.5.1
+parso @ file:///home/task_176278180367815/conda-bld/parso_1762781859743/work
+pdbeccdutils==1.0.3
+pexpect @ file:///home/task_176253513056498/conda-bld/pexpect_1762535937673/work
+pillow==12.1.1
+pip @ file:///home/conda/feedstock_root/build_artifacts/pip_1770270195740/work
+platformdirs @ file:///home/task_177365214313562/croot/platformdirs_1773652961260/work
+pluggy==1.6.0
+prody==2.6.1
+prometheus-client==0.25.0
+prompt-toolkit @ file:///home/task_176174483237982/conda-bld/prompt-toolkit_1761744846465/work
+propcache==0.4.1
+protobuf==5.29.6
+psutil @ file:///home/task_176189642285093/conda-bld/psutil_1761896463775/work
+psutil==7.2.2
+ptyprocess @ file:///opt/miniconda3/conda-bld/ptyprocess_1762424170819/work/dist/ptyprocess-0.7.0-py2.py3-none-any.whl
+pure-eval @ file:///home/task_175706683913895/conda-bld/pure_eval_1757067047727/work
+py-cpuinfo==9.0.0
+py2dmol==1.6.3
+py3dmol==2.5.4
+pyasn1==0.6.3
+pycparser==3.0
+pydantic==2.12.5
+pydantic-core==2.41.5
+pydot==4.0.1
+pydssp==0.9.1
+pygments @ file:///home/task_176243133176773/conda-bld/pygments_1762431407223/work
+pyparsing==3.1.1
+pypdb==2.5
+pyrosetta @ https://west.rosettacommons.org/pyrosetta/release/release/PyRosetta4.Release.python310.ubuntu.wheel/pyrosetta-2026.6+release.e5a76a2dbd-cp310-cp310-linux_x86_64.whl
+pyrosetta-installer==0.1.2
+pyrosettacolabsetup==1.1.0
+pytest==9.1.1
+python-dateutil @ file:///croot/python-dateutil_1716495738603/work
+python-json-logger==4.1.0
+pytorch-lightning==2.5.0
+pytz==2026.1.post1
+pyyaml==6.0.2
+pyzmq @ file:///home/task_176237539786758/conda-bld/pyzmq_1762375586858/work
+rdkit==2024.9.6
+referencing==0.37.0
+regex==2026.6.28
+requests==2.32.3
+rfc3339-validator==0.1.4
+rfc3986-validator==0.1.1
+rfc3987-syntax==1.1.0
+rich==14.3.3
+rpds-py==0.30.0
+rsa==4.7.2
+rtree==1.4.1
+s3transfer==0.17.0
+scikit-learn==1.6.1
+scipy==1.15.3
+seaborn==0.13.2
+send2trash==2.1.0
+sentry-sdk==2.57.0
+setproctitle==1.3.7
+setuptools==81.0.0
+shellingham==1.5.4
+six @ file:///croot/six_1744271502820/work
+smmap==5.0.3
+soupsieve==2.8.4
+stack-data @ file:///home/task_175706683891681/conda-bld/stack_data_1757067036413/work
+sympy==1.13.1
+tabulate==0.10.0
+tbb==2023.0.0
+tcmlib==1.5.0
+terminado==0.18.1
+threadpoolctl==3.6.0
+tinycss2==1.5.1
+tokenizers==0.13.3
+tomli==2.4.1
+toolz==1.1.0
+torch==2.5.1+cu121
+torchmetrics==1.9.0
+tornado @ file:///home/task_177430341073469/croot/tornado_1774303626775/work
+tqdm==4.67.3
+traitlets @ file:///croot/traitlets_1718227057033/work
+transformers==4.24.0
+treelib==1.8.0
+trimesh==4.12.2
+triton==3.1.0
+typeguard==4.5.1
+typer==0.15.4
+types-requests==2.33.0.20260327
+typing-extensions @ file:///croot/typing_extensions_1756280817316/work
+typing-inspect==0.9.0
+typing-inspection==0.4.2
+tzdata==2025.3
+umf==1.1.0
+uri-template==1.3.0
+urllib3==2.6.3
+wadler-lindig==0.1.7
+wandb==0.18.7
+wcwidth @ file:///home/task_176777874962197/croot/wcwidth_1767779156182/work
+webcolors==25.10.0
+webencodings==0.5.1
+websocket-client==1.9.0
+werkzeug==3.1.7
+wheel==0.46.3
+widgetsnbextension==4.0.15
+yarl==1.23.0

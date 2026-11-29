@@ -44,18 +44,25 @@ def _calculate_fan(linear_weight_shape, fan="fan_in"):
     return f
 
 
+# std of a standard normal truncated to [-2, 2]; constant, so compute it once
+# rather than re-entering scipy for every layer.
+_TRUNCNORM_STD = truncnorm.std(a=-2, b=2, loc=0, scale=1)
+
+
 def trunc_normal_init_(weights, scale=1.0, fan="fan_in"):
     shape = weights.shape
     f = _calculate_fan(shape, fan)
     scale = scale / max(1, f)
     a = -2
     b = 2
-    std = math.sqrt(scale) / truncnorm.std(a=a, b=b, loc=0, scale=1)
-    size = _prod(shape)
-    samples = truncnorm.rvs(a=a, b=b, loc=0, scale=std, size=size)
-    samples = np.reshape(samples, shape)
+    std = math.sqrt(scale) / _TRUNCNORM_STD
+    # torch's kernel samples the same truncated normal as scipy's truncnorm.rvs
+    # (which truncates at a*scale and b*scale) but runs in C++ on the weight's
+    # own device. scipy's path dominated model construction: it cost minutes per
+    # process, and these values are overwritten by the checkpoint immediately
+    # after. Keep the distribution identical in case anything trains from here.
     with torch.no_grad():
-        weights.copy_(torch.tensor(samples, device=weights.device))
+        torch.nn.init.trunc_normal_(weights, mean=0.0, std=std, a=a * std, b=b * std)
 
 
 def lecun_normal_init_(weights):

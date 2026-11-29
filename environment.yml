@@ -1,0 +1,66 @@
+name: proteinhunter
+channels:
+  - nvidia
+  - pytorch
+  - conda-forge
+  - bioconda
+  - anaconda
+  - defaults
+
+dependencies:
+  - python=3.11
+  - ipykernel
+  - libgfortran-ng
+  # Pin gcc <=13 — gcc 15.x breaks builds against older glibc headers (libcifpp / af3)
+  - gcc_linux-64<=13
+  - gxx_linux-64<=13
+  - requests
+  - zlib
+  - hmmer      # from bioconda
+  - cuda-toolkit=12.6   # from nvidia channel
+
+  - pip
+  - pip:
+    # Scientific / analysis
+    - matplotlib
+    - seaborn
+    - prody
+    - tqdm
+    - PyYAML
+    - requests
+    - pypdb
+    - py3Dmol
+    - py2Dmol
+    - logmd==0.1.45
+    - ml_collections
+    - pandas
+    - flask
+    - biopython
+    - scipy
+    - anarci
+
+    # PyRosetta (research license — downloads at install time)
+    - pyrosettacolabsetup
+    - pyrosetta-installer
+
+    # Boltz (installed from local subpackage)
+    - "-e boltz_ph/"
+
+    # Chai Lab (no-deps to avoid version conflicts — transitive deps installed below)
+    - "--no-deps git+https://github.com/sokrypton/chai-lab.git"
+    - "gemmi~=0.6.3"
+    - "jaxtyping>=0.2.25"
+    - "pandera>=0.24"
+    - "antipickle==0.2.0"
+    - "rdkit~=2024.9.5"
+    - "modelcif>=1.0"
+    - typing_inspect
+    - beartype
+    - typeguard
+    - ihm
+    - mypy_extensions
+    - equinox
+    - wadler_lindig
+
+    # Local packages: af3_ph, chai_ph, utils, validation, LigandMPNN
+    - "-e ."

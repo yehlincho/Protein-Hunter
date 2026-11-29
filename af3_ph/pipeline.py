@@ -411,6 +411,8 @@ def make_model_config(
     num_diffusion_samples: int = 5,
     num_recycles: int = 10,
     return_embeddings: bool = False,
+    randomly_kill_helix_feature: bool = False,
+    binder_asym_id: int = 1,
 ) -> model.Model.Config:
   """Returns a model config with some defaults overridden."""
   config = model.Model.Config()
@@ -420,6 +422,10 @@ def make_model_config(
   config.heads.diffusion.eval.num_samples = num_diffusion_samples
   config.num_recycles = num_recycles
   config.return_embeddings = return_embeddings
+  # ProteinHunter negative-helix bias (boltz_ph kill-helix port). Enabling this
+  # only puts the op in the graph; strength is a runtime arg (kill_helix_scale).
+  config.evoformer.randomly_kill_helix_feature = randomly_kill_helix_feature
+  config.evoformer.binder_asym_id = binder_asym_id
   return config
 
 class ModelRunner:
@@ -447,17 +453,27 @@ class ModelRunner:
     """Loads model parameters and returns a jitted model forward pass."""
 
     @hk.transform
-    def forward_fn(batch):
-      return model.Model(self._model_config)(batch)
+    def forward_fn(batch, kill_helix_scale):
+      return model.Model(self._model_config)(
+          batch, kill_helix_scale=kill_helix_scale
+      )
 
     return functools.partial(
         jax.jit(forward_fn.apply, device=self._device), self.model_params
     )
 
   def run_inference(
-      self, featurised_example: features.BatchDict, rng_key: jnp.ndarray
+      self,
+      featurised_example: features.BatchDict,
+      rng_key: jnp.ndarray,
+      kill_helix_scale: float = 0.0,
   ) -> model.ModelResult:
-    """Computes a forward pass of the model on a featurised example."""
+    """Computes a forward pass of the model on a featurised example.
+
+    `kill_helix_scale` is the negative-helix constant applied to the binder's
+    i->i+4 pair channels; 0.0 (the default) is an exact no-op and is traced, not
+    static, so switching it per call does not trigger a recompile.
+    """
     featurised_example = jax.device_put(
         jax.tree_util.tree_map(
             jnp.asarray, utils.remove_invalidly_typed_feats(featurised_example)
@@ -465,7 +481,11 @@ class ModelRunner:
         self._device,
     )
 
-    result = self._model(rng_key, featurised_example)
+    result = self._model(
+        rng_key,
+        featurised_example,
+        jnp.asarray(kill_helix_scale, dtype=jnp.float32),
+    )
     result = jax.tree.map(np.asarray, result)
     result = jax.tree.map(
         lambda x: x.astype(jnp.float32) if x.dtype == jnp.bfloat16 else x,
@@ -504,6 +524,7 @@ def predict_structure(
     buckets: Sequence[int] | None = None,
     conformer_max_iterations: int | None = None,
     print_all_paired_species: bool = False,
+    kill_helix_scale: float = 0.0,
 ) -> Sequence[ResultsForSeed]:
   """Runs the full inference pipeline to predict structures for each seed."""
 
@@ -536,7 +557,9 @@ def predict_structure(
     print(f'Running model inference with seed {seed}...')
     inference_start_time = time.time()
     rng_key = jax.random.PRNGKey(seed)
-    result = model_runner.run_inference(example, rng_key)
+    result = model_runner.run_inference(
+        example, rng_key, kill_helix_scale=kill_helix_scale
+    )
     # print(f'\n\nmodel_runner.run_inference\n\n{result}\n\n')
     # print(f'\n\nmodel_runner.run_inference.keys()\n\n{result.keys()}\n\n')
     print(
@@ -594,6 +617,12 @@ def write_outputs(
         f.write(processed_inference_results.cif)
         
 
+# AF3's jackhmmer databases. The previous hardcoded '/databases/lab/af3_DB'
+# does not exist here; the 627 GB set lives under ~/alphafold3. Override with
+# AF3_DB_DIR. Note this is the standalone main() path -- af3_ph/designer.py takes
+# its MSAs from ColabFold MMseqs2 and never reads these.
+_AF3_DB = os.environ.get("AF3_DB_DIR", os.path.expanduser("~/alphafold3/alphafold3_data_save"))
+
 def main(_):
     json_path = '/home/ghrangel/code/AF3PH/test_dir/model_0.json'
     with open(json_path, 'r') as f:
@@ -608,15 +637,15 @@ def main(_):
         hmmalign_binary_path='/usr/local/hmmer/bin/hmmalign',
         hmmsearch_binary_path='/usr/local/hmmer/bin/hmmsearch',
         hmmbuild_binary_path='/usr/local/hmmer/bin/hmmbuild',
-        small_bfd_database_path='/databases/lab/af3_DB/bfd-first_non_consensus_sequences.fasta',
-        mgnify_database_path='/databases/lab/af3_DB/mgy_clusters_2022_05.fa',
-        uniprot_cluster_annot_database_path='/databases/lab/af3_DB/uniprot_all_2021_04.fa',
-        uniref90_database_path='/databases/lab/af3_DB/uniref90_2022_05.fa',
-        ntrna_database_path='/databases/lab/af3_DB/nt_rna_2023_02_23_clust_seq_id_90_cov_80_rep_seq.fasta',
-        rfam_database_path='/databases/lab/af3_DB/rfam_14_9_clust_seq_id_90_cov_80_rep_seq.fasta',
-        rna_central_database_path='/databases/lab/af3_DB/rnacentral_active_seq_id_90_cov_80_linclust.fasta',
-        pdb_database_path='/databases/lab/af3_DB/mmcif_files',
-        seqres_database_path='/databases/lab/af3_DB/pdb_seqres_2022_09_28.fasta',
+        small_bfd_database_path=_AF3_DB + '/bfd-first_non_consensus_sequences.fasta',
+        mgnify_database_path=_AF3_DB + '/mgy_clusters_2022_05.fa',
+        uniprot_cluster_annot_database_path=_AF3_DB + '/uniprot_all_2021_04.fa',
+        uniref90_database_path=_AF3_DB + '/uniref90_2022_05.fa',
+        ntrna_database_path=_AF3_DB + '/nt_rna_2023_02_23_clust_seq_id_90_cov_80_rep_seq.fasta',
+        rfam_database_path=_AF3_DB + '/rfam_14_9_clust_seq_id_90_cov_80_rep_seq.fasta',
+        rna_central_database_path=_AF3_DB + '/rnacentral_active_seq_id_90_cov_80_linclust.fasta',
+        pdb_database_path=_AF3_DB + '/mmcif_files',
+        seqres_database_path=_AF3_DB + '/pdb_seqres_2022_09_28.fasta',
         jackhmmer_n_cpu=8,
         nhmmer_n_cpu=8,
         max_template_date=max_template_date,

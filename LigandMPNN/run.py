@@ -510,6 +510,14 @@ def main(args) -> None:
             out_dict["chain_mask"] = feature_dict["chain_mask"][0].cpu()
             out_dict["seed"] = seed
             out_dict["temperature"] = args.temperature
+
+            if args.return_logits:
+                import json as _json
+                print(_json.dumps({
+                    "S": S_stack.cpu().tolist(),
+                    "log_probs": log_probs_stack.cpu().tolist(),
+                }))
+
             if args.save_stats:
                 torch.save(out_dict, output_stats_path)
 
@@ -1015,6 +1023,13 @@ if __name__ == "__main__":
         type=int,
         default=1,
         help="1-pack side chains using ligand context, 0 - do not use it.",
+    )
+
+    argparser.add_argument(
+        "--return_logits",
+        action="store_true",
+        default=False,
+        help="Print S and log_probs as a JSON line to stdout (used by the wrapper for state-bias scoring).",
     )
 
     args = argparser.parse_args()

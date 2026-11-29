@@ -90,6 +90,8 @@ from chai_lab.data.features.generators.token_pair_pocket_restraint import (
 )
 from chai_lab.data.features.feature_factory import FeatureFactory
 from chai_lab.data.features.feature_type import FeatureType
+from chai_lab.data.dataset.msas.load import get_msa_contexts
+from chai_lab.data.dataset.msas.msa_context import MSAContext
 
 
 def copy_dict_of_tensors(d):
@@ -452,12 +454,13 @@ class ChaiFolder:
         chains: List[Chain],
         structure_context: AllAtomStructureContext,
         opts_per_chain: List[ChainOpts],
+        msa_directory: Optional[Path] = None
     ) -> AllAtomFeatureContext:
         """Build all feature contexts (MSA, templates, embeddings, restraints)"""
         n_tokens = structure_context.num_tokens
 
         msa_context, profile_msa_context = self._build_msa_context_per_chain(
-            chains, opts_per_chain
+            chains, opts_per_chain, msa_directory=msa_directory
         )
         template_context = self._build_template_context_per_chain(
             chains, opts_per_chain
@@ -536,7 +539,7 @@ class ChaiFolder:
     # ==============================================================================
     # PATCH 5: Update prep_inputs() (Around line 485)
     # ==============================================================================
-    def prep_inputs(self, sequences: List[Tuple[str, str, str, Dict]]) -> None:
+    def prep_inputs(self, sequences: List[Tuple[str, str, str, Dict]], msa_directory: Optional[Path] = None) -> None:
         """Main entry point: prepare inputs for folding"""
         # Clear any previous intermediate state, keeping loaded models
         self._cleanup_intermediate_data()  # Clears _init_reps, _trunk_reps, _current_batch["features"]
@@ -561,7 +564,7 @@ class ChaiFolder:
 
             # Build feature context and batch (on CPU initially)
             self.state.feature_context = self._build_feature_contexts(
-                chains, structure_context, opts_per_chain
+                chains, structure_context, opts_per_chain, msa_directory=msa_directory
             )
             # PATCH 9 (GLOBAL): self.state.batch -> self._current_batch
             # Store the full batch (inputs+features) temporarily on CPU
@@ -1421,19 +1424,20 @@ class ChaiFolder:
         return EmbeddingContext(esm_embeddings=merged)
 
     def _build_msa_context_per_chain(
-        self, chains: List[Chain], opts_per_chain: List["ChaiFolder.ChainOpts"]
+        self, 
+        chains: List[Chain], 
+        opts_per_chain: List["ChaiFolder.ChainOpts"],
+        msa_directory: Optional[Path] = None
     ) -> Tuple[MSAContext, MSAContext]:
-        per_chain_msa: List[MSAContext] = []
-
-        for ch, opt in zip(chains, opts_per_chain, strict=True):
-            sc = ch.structure_context
-            n = sc.num_tokens
-            msa = MSAContext.create_empty(n_tokens=n, depth=1)
-            per_chain_msa.append(msa)
-
-        msa_context = MSAContext.cat(per_chain_msa, dim=1)
-        profile_msa_context = MSAContext.cat(per_chain_msa, dim=1)
-        return msa_context, profile_msa_context
+        
+        if msa_directory is not None:
+            return get_msa_contexts(chains, msa_directory=msa_directory)
+        else:
+            # If no directory, create empty contexts as per original fallback
+            n_tokens = sum(c.structure_context.num_tokens for c in chains)
+            empty_msa = MSAContext.create_empty(n_tokens=n_tokens, depth=1)
+            return empty_msa, empty_msa
+            
 
     def _template_context_from_structure_context(
         self,

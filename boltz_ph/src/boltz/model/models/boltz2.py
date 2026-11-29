@@ -428,6 +428,8 @@ class Boltz2(LightningModule):
         binder_chain: str = "A",
         logmd: bool  = False,
         structure: Any = None,
+        mask_inter_chain_pair_features: bool = False,
+        masked_chain_pairs: Optional[list] = None,
     ) -> dict[str, Tensor]:
         with torch.set_grad_enabled(
             self.training and self.structure_prediction_training
@@ -460,6 +462,39 @@ class Boltz2(LightningModule):
 
     
             pair_mask = mask[:, :, None] * mask[:, None, :]
+
+            # Build inter-chain block mask for MET/EGFR-style dual-target designs.
+            # Instead of zeroing, biases z toward the far-distance bin so the
+            # pairformer and diffusion module see B-C as spatially distal.
+            inter_chain_block_mask = None
+            inter_chain_distal_bias = None
+            if mask_inter_chain_pair_features and masked_chain_pairs:
+                N = mask.shape[1]
+                block = torch.zeros(1, N, N, dtype=torch.bool, device=mask.device)
+                for (ch1, ch2) in masked_chain_pairs:
+                    c1 = chain_to_number.get(ch1, -1)
+                    c2 = chain_to_number.get(ch2, -1)
+                    if c1 < 0 or c2 < 0:
+                        continue
+                    m1 = (feats["entity_id"][0] == c1)  # [N]
+                    m2 = (feats["entity_id"][0] == c2)  # [N]
+                    outer = (m1.unsqueeze(1) & m2.unsqueeze(0)) | (m2.unsqueeze(1) & m1.unsqueeze(0))
+                    block[0] = block[0] | outer
+                inter_chain_block_mask = block.float()  # [1, N, N]
+                # Build a distal bias: the weight direction that maximally activates
+                # the last (farthest) distance bin of the distogram head.
+                # distogram.weight shape: [num_bins, token_z]; last row = far-distance direction.
+                far_dir = self.distogram_module.distogram.weight[-1, :].detach()
+                far_dir = far_dir / (far_dir.norm() + 1e-8)
+                # Scale so the far-bin logit dominates (~15 units above zero).
+                # The distogram symmetrises z as z+z^T before the linear, so the
+                # effective per-pair input is 2x; a strength of 8.0 gives ~16 net.
+                inter_chain_distal_bias = (far_dir * 8.0).view(1, 1, 1, -1)  # broadcastable
+                # Replace B-C content in z_init with the distal bias; keep pair_mask=1
+                # so the pairformer can propagate the "far apart" signal.
+                bm = inter_chain_block_mask.unsqueeze(-1)  # [1, N, N, 1]
+                z_init = z_init * (1.0 - bm) + inter_chain_distal_bias * bm
+
             if self.run_trunk_and_structure:
                 for i in range(recycling_steps + 1):
                     with torch.set_grad_enabled(
@@ -513,6 +548,12 @@ class Boltz2(LightningModule):
                             use_kernels=self.use_kernels,
                         )
 
+                        # Re-apply distal bias each recycle step so the pairformer
+                        # cannot drift the B-C pairs away from "far apart".
+                        if inter_chain_block_mask is not None:
+                            bm = inter_chain_block_mask.unsqueeze(-1)
+                            z = z * (1.0 - bm) + inter_chain_distal_bias * bm
+
 
             if randomly_kill_helix_feature:
                 seq_len = s.shape[1]
@@ -522,6 +563,11 @@ class Boltz2(LightningModule):
                         random_factor = -negative_helix_constant * torch.rand(1).item()
                         z[:, i, i+4, :] = random_factor*z[:, i, i+4, :]
                         z[:, i+4, i, :] = random_factor*z[:, i+4, i, :]
+
+            # Re-apply distal bias to final z so distogram predicts large B-C distances.
+            if inter_chain_block_mask is not None:
+                bm = inter_chain_block_mask.unsqueeze(-1)
+                z = z * (1.0 - bm) + inter_chain_distal_bias * bm
 
             pdistogram = self.distogram_module(z)
             dict_out = {
@@ -1091,7 +1137,7 @@ class Boltz2(LightningModule):
                 # This will aggregate, compute and log all metrics
                 validator.on_epoch_end(model=self)
 
-    def predict_step(self, batch: Any, batch_idx: int, dataloader_idx: int = 0, randomly_kill_helix_feature: bool = False, negative_helix_constant: float = 0.1, binder_chain: str = "A", logmd: bool = False, structure: Any = None) -> dict:
+    def predict_step(self, batch: Any, batch_idx: int, dataloader_idx: int = 0, randomly_kill_helix_feature: bool = False, negative_helix_constant: float = 0.1, binder_chain: str = "A", logmd: bool = False, structure: Any = None, mask_inter_chain_pair_features: bool = False, masked_chain_pairs: Optional[list] = None) -> dict:
         try:
             out = self(
                 batch,
@@ -1103,8 +1149,10 @@ class Boltz2(LightningModule):
                 randomly_kill_helix_feature=randomly_kill_helix_feature,
                 negative_helix_constant=negative_helix_constant,
                 binder_chain=binder_chain,
-                logmd = logmd,
-                structure = structure,
+                logmd=logmd,
+                structure=structure,
+                mask_inter_chain_pair_features=mask_inter_chain_pair_features,
+                masked_chain_pairs=masked_chain_pairs,
             )
             pred_dict = {"exception": False}
             if "keys_dict_batch" in self.predict_args:

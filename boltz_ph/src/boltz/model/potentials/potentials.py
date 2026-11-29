@@ -784,4 +784,222 @@ def get_potentials(steering_args, boltz2=False):
                 ),
             ]
         )
+
+    # ── Shape container potential (additive, only active when mesh is provided) ─
+    if steering_args.get("shape_obj_file"):
+        potentials.append(
+            ShapeContainerPotential(
+                parameters={
+                    "obj_file": steering_args["shape_obj_file"],
+                    "voxel_size": steering_args.get("shape_voxel_size", 1.0),
+                    "sdf_weight": steering_args.get("shape_sdf_weight", 1.0),
+                    "chamfer_weight": steering_args.get("shape_chamfer_weight", 0.5),
+                    "guidance_interval": steering_args.get("shape_guidance_interval", 4),
+                    "guidance_weight": steering_args.get("shape_guidance_weight", 0.5),
+                    "resampling_weight": 0.0,
+                }
+            )
+        )
+
     return potentials
+
+
+# ── Shape container potential ─────────────────────────────────────────────────
+
+class ShapeContainerPotential(Potential):
+    """
+    Guides Cα atoms to stay inside a target 3D shape defined by an OBJ mesh.
+
+    Uses two complementary losses (matching yilunqi/Shape-conditioned-protein-design):
+      - SDF loss    : penalises Cα atoms that are outside the mesh surface
+      - Chamfer loss: encourages uniform distribution of Cα atoms within the shape
+
+    The SDF grid is built once from the OBJ file via trimesh and cached on the
+    potential instance so it is not reloaded on every diffusion step.
+
+    Parameters (passed via steering_args):
+      shape_obj_file        : path to the .obj mesh file
+      shape_voxel_size      : voxel resolution in Å (default 1.0)
+      shape_sdf_weight      : weight for SDF outside loss (default 1.0)
+      shape_chamfer_weight  : weight for Chamfer loss     (default 0.5)
+      shape_guidance_weight : gradient scale applied by the sampler (default 0.5)
+      shape_guidance_interval: apply every N diffusion steps (default 4)
+    """
+
+    def __init__(self, parameters=None):
+        super().__init__(parameters)
+        self._sdf_cache = {}   # keyed by (obj_file, voxel_size)
+
+    # ── SDF grid helpers ──────────────────────────────────────────────────────
+
+    def _get_sdf_grid(self, obj_file: str, voxel_size: float, device):
+        key = (obj_file, voxel_size)
+        if key not in self._sdf_cache:
+            import trimesh
+            mesh = trimesh.load(obj_file, force="mesh")
+            # Build axis-aligned bounding box with padding
+            bounds = mesh.bounds          # (2, 3)
+            pad = 10.0                    # Å padding around the mesh
+            origin = bounds[0] - pad
+            extent = bounds[1] - bounds[0] + 2 * pad
+            steps = np.ceil(extent / voxel_size).astype(int) + 1
+            # Sample grid points and query signed distance
+            xs = np.linspace(origin[0], origin[0] + (steps[0]-1)*voxel_size, steps[0])
+            ys = np.linspace(origin[1], origin[1] + (steps[1]-1)*voxel_size, steps[1])
+            zs = np.linspace(origin[2], origin[2] + (steps[2]-1)*voxel_size, steps[2])
+            gx, gy, gz = np.meshgrid(xs, ys, zs, indexing="ij")
+            pts = np.stack([gx.ravel(), gy.ravel(), gz.ravel()], axis=-1)
+            # Use ray casting for reliable inside/outside (trimesh signed_distance
+            # convention varies; mesh.contains uses ray casting which is unambiguous)
+            _, distances, _ = trimesh.proximity.closest_point(mesh, pts)
+            inside = mesh.contains(pts)   # True = inside mesh
+            # Convention: sdf < 0 inside, sdf > 0 outside (penalise > 0)
+            sdf = np.where(inside, -distances, distances).reshape(steps)
+            # Sample interior points for Chamfer loss (distributes atoms inside)
+            interior_pts = trimesh.sample.volume_mesh(mesh, count=2048)
+            if len(interior_pts) == 0:
+                interior_pts = mesh.sample(2048)   # fallback to surface points
+            self._sdf_cache[key] = {
+                "grid": torch.tensor(sdf, dtype=torch.float32),
+                "origin": torch.tensor(origin, dtype=torch.float32),
+                "voxel_size": voxel_size,
+                "steps": steps,
+                "surface_pts": torch.tensor(interior_pts, dtype=torch.float32),
+            }
+        cached = self._sdf_cache[key]
+        return (
+            cached["grid"].to(device),
+            cached["origin"].to(device),
+            cached["surface_pts"].to(device),
+        )
+
+    # ── Trilinear SDF interpolation (differentiable via autograd) ────────────
+
+    @staticmethod
+    def _trilinear_sdf(coords, sdf_grid, origin, voxel_size):
+        """
+        Differentiable trilinear interpolation into the SDF voxel grid.
+        coords    : (..., N, 3)
+        sdf_grid  : (Dx, Dy, Dz)   positive = outside mesh
+        returns   : (..., N)
+        """
+        Dx, Dy, Dz = sdf_grid.shape
+        # Voxel-space coordinates
+        ijk = (coords - origin) / voxel_size           # (..., N, 3)
+        # Clamp so integer indices stay in bounds
+        i = ijk[..., 0].clamp(0, Dx - 1 - 1e-5)
+        j = ijk[..., 1].clamp(0, Dy - 1 - 1e-5)
+        k = ijk[..., 2].clamp(0, Dz - 1 - 1e-5)
+        i0, j0, k0 = i.long(), j.long(), k.long()
+        i1, j1, k1 = i0 + 1, j0 + 1, k0 + 1
+        # Fractional parts — autograd flows through these
+        di = i - i0.float()
+        dj = j - j0.float()
+        dk = k - k0.float()
+        # 8-corner trilinear blend (sdf_grid lookups are constants wrt coords)
+        g = sdf_grid
+        sdf = (
+            g[i0, j0, k0] * (1-di)*(1-dj)*(1-dk) +
+            g[i1, j0, k0] *    di *(1-dj)*(1-dk) +
+            g[i0, j1, k0] * (1-di)*   dj *(1-dk) +
+            g[i1, j1, k0] *    di *   dj *(1-dk) +
+            g[i0, j0, k1] * (1-di)*(1-dj)*   dk  +
+            g[i1, j0, k1] *    di *(1-dj)*   dk  +
+            g[i0, j1, k1] * (1-di)*   dj *   dk  +
+            g[i1, j1, k1] *    di *   dj *   dk
+        )
+        return sdf
+
+    # ── Chamfer distance to surface point cloud ───────────────────────────────
+
+    @staticmethod
+    def _chamfer_loss(ca_coords, surface_pts):
+        """
+        One-sided Chamfer: for each surface point find nearest Cα.
+        Encourages Cα atoms to cover the interior of the shape.
+        ca_coords   : (..., N, 3)
+        surface_pts : (M, 3)
+        returns     : (...,)
+        """
+        # (..., M, N) pairwise squared distances
+        diff = surface_pts[None, :, None, :] - ca_coords[..., None, :, :]
+        sq_dist = (diff ** 2).sum(dim=-1)              # (..., M, N)
+        min_sq, _ = sq_dist.min(dim=-1)                # (..., M)
+        return min_sq.mean(dim=-1)                     # (...,)
+
+    # ── Potential interface ───────────────────────────────────────────────────
+
+    def compute_args(self, feats, parameters):
+        # We operate directly on all atoms but only use Cα indices
+        # Return a dummy index; actual computation is in compute_variable
+        atom_pad_mask = feats["atom_pad_mask"][0].bool()
+        n_atoms = atom_pad_mask.shape[0]
+        # Use all atom indices as a 1-row index tensor (required by base class)
+        index = torch.arange(n_atoms, device=atom_pad_mask.device)[None]
+        return index, (parameters,), None, None, None
+
+    def compute_variable(self, coords, index, ref_coords=None, ref_mask=None,
+                         compute_gradient=False):
+        parameters = index  # re-used slot; see compute_args
+        # coords here is already indexed by the base class — but we override
+        # compute() and compute_gradient() entirely so this path is unused.
+        raise NotImplementedError("ShapeContainerPotential uses custom compute()/compute_gradient()")
+
+    def compute_function(self, value, *args, negation_mask=None, compute_derivative=False):
+        raise NotImplementedError
+
+    # Override compute() and compute_gradient() directly for full control ──────
+
+    def _ca_indices(self, feats):
+        """Return indices of Cα atoms (atom_type == CA in boltz const)."""
+        # feats["ref_atom_name_chars"] encodes atom names; CA = [C, A, -, -]
+        # Simpler: use token_to_rep_atom which maps each token to its representative atom
+        rep_atom = torch.bmm(
+            feats["token_to_rep_atom"].float(),
+            torch.arange(feats["atom_pad_mask"].shape[1],
+                         device=feats["atom_pad_mask"].device,
+                         dtype=torch.float32)[None, :, None],
+        ).squeeze(-1).long()[0]   # (n_tokens,)
+        token_pad_mask = feats["token_pad_mask"][0].bool()
+        return rep_atom[token_pad_mask]
+
+    def _energy_and_grad(self, coords, feats, parameters, need_grad=False):
+        obj_file    = parameters["obj_file"]
+        voxel_size  = float(parameters["voxel_size"])
+        sdf_w       = float(parameters["sdf_weight"])
+        chamfer_w   = float(parameters["chamfer_weight"])
+
+        sdf_grid, origin, surface_pts = self._get_sdf_grid(obj_file, voxel_size, coords.device)
+        ca_idx = self._ca_indices(feats)
+
+        if not need_grad:
+            ca_coords = coords[:, ca_idx, :]
+            sdf_vals  = self._trilinear_sdf(ca_coords, sdf_grid, origin, voxel_size)
+            sdf_loss  = torch.clamp(sdf_vals, min=0).mean(dim=-1)
+            chamfer_loss = self._chamfer_loss(ca_coords, surface_pts)
+            return sdf_w * sdf_loss + chamfer_w * chamfer_loss
+
+        # Gradient computation: enable grad even if globally disabled
+        with torch.enable_grad():
+            ca_coords = coords[:, ca_idx, :].detach().requires_grad_(True)
+            sdf_vals  = self._trilinear_sdf(ca_coords, sdf_grid, origin, voxel_size)
+            sdf_loss  = torch.clamp(sdf_vals, min=0).mean(dim=-1)
+            chamfer_loss = self._chamfer_loss(ca_coords, surface_pts)
+            energy    = sdf_w * sdf_loss + chamfer_w * chamfer_loss
+            energy.sum().backward()
+
+        grad_ca  = ca_coords.grad.detach()
+        grad_all = torch.zeros_like(coords)
+        grad_all[:, ca_idx, :] = grad_ca
+        return energy.detach(), grad_all
+
+    def compute(self, coords, feats, parameters):
+        params = self.compute_parameters(1.0)  # t unused for shape potential
+        params.update(self.parameters or {})
+        return self._energy_and_grad(coords, feats, params, need_grad=False)
+
+    def compute_gradient(self, coords, feats, parameters):
+        params = self.compute_parameters(1.0)
+        params.update(self.parameters or {})
+        _, grad = self._energy_and_grad(coords, feats, params, need_grad=True)
+        return grad

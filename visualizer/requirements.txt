@@ -1,0 +1,3 @@
+# ProteinHunter Visualizer Requirements
+flask>=2.0.0
+pandas>=1.3.0

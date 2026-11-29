@@ -521,7 +521,8 @@ def get_local_alignments(query: str, template: str) -> list[Alignment]:
         The alignment between the query and template.
 
     """
-    aligner = Align.PairwiseAligner(scoring="blastp")
+    aligner = Align.PairwiseAligner()
+    aligner.substitution_matrix = Align.substitution_matrices.load("BLOSUM62")
     aligner.mode = "local"
     aligner.open_gap_score = -1000
     aligner.extend_gap_score = -1000
@@ -1126,10 +1127,6 @@ def parse_boltz_schema(  # noqa: C901, PLR0915, PLR0912
             # Set the MSA, warn if passed in single-sequence mode
             if msa == "empty":
                 msa = -1
-                msg = (
-                    "Empty MSA found; using single sequence mode."
-                )
-                click.echo(msg)
 
             if msa not in (0, -1):
                 is_msa_custom = True

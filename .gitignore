@@ -1,0 +1,60 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.egg-info/
+dist/
+build/
+.eggs/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Conda env
+.conda/
+
+# Results / generated output dirs
+results/
+results_*/
+*_results/
+af3_ph_results/
+dna_binders_results*/
+benchmark_results*/
+boltz_control_*/
+design_iteration-*/
+cycle0_structures/
+egfr_af3_validation/
+boltz_results_*/
+best_designs/
+high_iptm*/
+msas/
+
+# Large data / archive files
+*.pt
+d_aa_pdb/
+d_aa_pdb_no_ptm/
+cycle0_structures.zip
+d_aa_pdb.zip
+best_design_*.zip
+
+# Model weights (volume-mount in Docker, download via setup.sh)
+LigandMPNN/model_params/
+
+# Generated images / outputs
+output.png
+None_contact_map.png
+
+# IDE / editor
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Logs / wandb
+*.log
+wandb/
+
+# Stray debug/data files pulled out of the repo root (2026-10-07).
+# Untracked originals; delete the folder once confirmed unneeded.
+archive/

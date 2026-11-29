@@ -40,7 +40,7 @@ for json_file in "$JSON_DIR"/*.json; do
   # Create a lock file to indicate this file is being processed
   touch "$lock_file"
 
-    sudo docker run \
+    docker run \
     --volume $ALPHAFOLD_DIR:/app/alphafold \
     --volume $JSON_DIR:/root/af_input \
     --volume $OUTPUT_DIR:/root/af_output \

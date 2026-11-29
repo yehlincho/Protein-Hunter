@@ -1,0 +1,1713 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ProteinHunter Visualizer</title>
+    
+    <!-- 3Dmol.js -->
+    <script src="https://3dmol.org/build/3Dmol-min.js"></script>
+    
+    <!-- Chart.js for metrics visualization -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    
+    <!-- Google Fonts - Modern AI-style fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700&family=Outfit:wght@300;400;500;600;700&family=Fira+Code:wght@400;500;600&display=swap" rel="stylesheet">
+    
+    <style>
+        :root {
+            --bg-primary: #ffffff;
+            --bg-secondary: #f5f5f5;
+            --bg-tertiary: #e8e8e8;
+            --bg-hover: #e0e0e0;
+            --border-color: #d0d0d0;
+            --text-primary: #1a1a1a;
+            --text-secondary: #4a4a4a;
+            --text-muted: #6e6e6e;
+            --accent-salmon: #fa8072;
+            --accent-royalblue: #4169e1;
+            --accent-cyan: #4169e1;
+            --accent-purple: #9370db;
+            --accent-pink: #fa8072;
+            --accent-green: #30d158;
+            --accent-orange: #ff9f0a;
+            --accent-red: #ff453a;
+            --accent-blue: #4169e1;
+            --glow-salmon: rgba(250, 128, 114, 0.4);
+            --glow-blue: rgba(65, 105, 225, 0.4);
+            --gradient-1: linear-gradient(135deg, #4169e1 0%, #9370db 100%);
+            --gradient-2: linear-gradient(135deg, #fa8072 0%, #ff6b6b 100%);
+            --gradient-3: linear-gradient(135deg, #4169e1 0%, #6495ed 100%);
+            --gradient-4: linear-gradient(135deg, #30d158 0%, #4169e1 100%);
+            --gradient-main: linear-gradient(135deg, #fa8072 0%, #4169e1 100%);
+            --gradient-glow: linear-gradient(135deg, rgba(250, 128, 114, 0.15) 0%, rgba(65, 105, 225, 0.15) 100%);
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+            background: #ffffff;
+            color: var(--text-primary);
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        /* Animated background */
+        body::before {
+            content: '';
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: 
+                radial-gradient(ellipse at 20% 20%, rgba(65, 105, 225, 0.03) 0%, transparent 50%),
+                radial-gradient(ellipse at 80% 80%, rgba(250, 128, 114, 0.02) 0%, transparent 50%),
+                radial-gradient(ellipse at 50% 100%, rgba(147, 112, 219, 0.02) 0%, transparent 50%);
+            pointer-events: none;
+            z-index: -1;
+            animation: bgPulse 15s ease-in-out infinite alternate;
+        }
+
+        @keyframes bgPulse {
+            0% { opacity: 0.7; }
+            100% { opacity: 1; }
+        }
+
+        /* Subtle grid pattern */
+        body::after {
+            content: '';
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background-image: 
+                linear-gradient(rgba(0,0,0,0.02) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(0,0,0,0.02) 1px, transparent 1px);
+            background-size: 50px 50px;
+            pointer-events: none;
+            z-index: -1;
+        }
+
+        /* Header */
+        .header {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(20px);
+            border-bottom: 1px solid rgba(208, 208, 208, 0.5);
+            padding: 1rem 2rem;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+            box-shadow: 0 4px 30px rgba(0, 0, 0, 0.3);
+        }
+
+        .header-content {
+            max-width: 1800px;
+            margin: 0 auto;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .logo {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+        }
+
+        .logo-icon {
+            width: 44px;
+            height: 44px;
+            background: var(--gradient-main);
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.5rem;
+            box-shadow: 0 0 20px var(--glow-blue);
+            animation: iconGlow 3s ease-in-out infinite alternate;
+        }
+
+        @keyframes iconGlow {
+            0% { box-shadow: 0 0 15px var(--glow-blue); }
+            100% { box-shadow: 0 0 25px var(--glow-salmon), 0 0 40px rgba(250, 128, 114, 0.2); }
+        }
+
+        .logo-text {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 1.8rem;
+            font-weight: 700;
+            background: linear-gradient(90deg, #fa8072, #4169e1, #fa8072);
+            background-size: 200% auto;
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            animation: shimmer 3s linear infinite;
+        }
+
+        @keyframes shimmer {
+            0% { background-position: 0% center; }
+            100% { background-position: 200% center; }
+        }
+
+        .header-actions {
+            display: flex;
+            gap: 1rem;
+        }
+
+        .btn {
+            font-family: inherit;
+            font-size: 0.875rem;
+            font-weight: 600;
+            padding: 0.6rem 1.2rem;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            border: none;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .btn::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255,255,255,0.2), transparent);
+            transition: left 0.5s;
+        }
+
+        .btn:hover::before {
+            left: 100%;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #fa8072 0%, #4169e1 100%);
+            color: #fff;
+            box-shadow: 0 4px 15px rgba(65, 105, 225, 0.3);
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 25px rgba(250, 128, 114, 0.4);
+        }
+
+        .btn-primary:active {
+            transform: translateY(0);
+        }
+
+        .btn-secondary {
+            background: rgba(245, 245, 245, 0.9);
+            color: var(--text-primary);
+            border: 1px solid var(--border-color);
+            backdrop-filter: blur(10px);
+        }
+
+        .btn-secondary:hover {
+            background: rgba(240, 240, 240, 0.95);
+            border-color: var(--accent-royalblue);
+            box-shadow: 0 0 15px rgba(65, 105, 225, 0.2);
+        }
+
+        /* Main Layout */
+        .main-container {
+            max-width: 1800px;
+            margin: 0 auto;
+            padding: 1.5rem 2rem;
+            display: grid;
+            grid-template-columns: 320px 1fr 320px;
+            gap: 1.5rem;
+            align-items: start;
+        }
+
+        /* Sidebar panels - Glassmorphism */
+        .panel {
+            background: linear-gradient(135deg, rgba(255, 255, 255, 0.95) 0%, rgba(248, 248, 248, 0.9) 100%);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(208, 208, 208, 0.6);
+            border-radius: 20px;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            max-height: 700px;
+            box-shadow: 
+                0 8px 32px rgba(0, 0, 0, 0.3),
+                inset 0 1px 0 rgba(255, 255, 255, 0.05);
+            transition: all 0.3s ease;
+        }
+
+        .panel:hover {
+            border-color: rgba(65, 105, 225, 0.3);
+            box-shadow: 
+                0 8px 32px rgba(0, 0, 0, 0.4),
+                0 0 20px rgba(65, 105, 225, 0.1),
+                inset 0 1px 0 rgba(255, 255, 255, 0.05);
+        }
+
+        .panel-header {
+            padding: 1.25rem 1.5rem;
+            border-bottom: 1px solid rgba(208, 208, 208, 0.5);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            background: linear-gradient(180deg, rgba(240, 240, 240, 0.5) 0%, transparent 100%);
+        }
+
+        .panel-title {
+            font-size: 0.8rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.1em;
+            color: var(--accent-royalblue);
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .panel-content {
+            flex: 1;
+            overflow-y: auto;
+            padding: 1rem;
+        }
+
+        /* Project List */
+        .project-list {
+            display: flex;
+            flex-direction: column;
+            gap: 0.75rem;
+        }
+
+        .project-item {
+            padding: 1rem 1.25rem;
+            background: linear-gradient(135deg, rgba(255, 255, 255, 0.8) 0%, rgba(248, 248, 248, 0.9) 100%);
+            border: 1px solid rgba(208, 208, 208, 0.5);
+            border-radius: 14px;
+            cursor: pointer;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .project-item::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 2px;
+            background: linear-gradient(90deg, transparent, var(--accent-cyan), transparent);
+            opacity: 0;
+            transition: opacity 0.3s;
+        }
+
+        .project-item:hover {
+            background: linear-gradient(135deg, rgba(250, 250, 250, 0.95) 0%, rgba(245, 245, 245, 0.98) 100%);
+            border-color: rgba(65, 105, 225, 0.3);
+            transform: translateX(4px);
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.1);
+        }
+
+        .project-item:hover::before {
+            opacity: 1;
+        }
+
+        .project-item.active {
+            border-color: var(--accent-royalblue);
+            background: linear-gradient(135deg, rgba(65, 105, 225, 0.1) 0%, rgba(250, 128, 114, 0.05) 100%);
+            box-shadow: 0 0 20px rgba(65, 105, 225, 0.2);
+        }
+
+        
+        .project-item.active::before {
+            opacity: 1;
+            background: linear-gradient(90deg, var(--accent-salmon), var(--accent-royalblue));
+        }
+
+        .project-name {
+            font-size: 0.95rem;
+            font-weight: 600;
+            margin-bottom: 0.5rem;
+            word-break: break-word;
+            color: var(--text-primary);
+        }
+
+        .project-meta {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+            font-size: 0.7rem;
+            color: var(--text-muted);
+        }
+
+        .project-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.25rem;
+            padding: 0.25rem 0.6rem;
+            background: rgba(250, 250, 250, 0.8);
+            border-radius: 6px;
+            border: 1px solid rgba(208, 208, 208, 0.5);
+            font-weight: 500;
+        }
+
+        .badge-success {
+            color: var(--accent-green);
+            background: rgba(48, 209, 88, 0.1);
+            border-color: rgba(48, 209, 88, 0.3);
+        }
+
+        /* Iteration Tree */
+        .iteration-tree {
+            display: flex;
+            flex-direction: column;
+            gap: 0.75rem;
+        }
+
+        .iteration-item {
+            background: linear-gradient(135deg, rgba(255, 255, 255, 0.8) 0%, rgba(248, 248, 248, 0.9) 100%);
+            border: 1px solid rgba(208, 208, 208, 0.5);
+            border-radius: 12px;
+            overflow: hidden;
+            transition: all 0.3s ease;
+        }
+
+        .iteration-item:hover {
+            border-color: rgba(65, 105, 225, 0.3);
+        }
+
+        .iteration-item.expanded {
+            border-color: rgba(65, 105, 225, 0.4);
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.2);
+        }
+
+        .iteration-header {
+            padding: 0.9rem 1.25rem;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .iteration-header:hover {
+            background: rgba(240, 240, 240, 0.5);
+        }
+
+        .iteration-label {
+            font-size: 0.9rem;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .iteration-cycles {
+            display: none;
+            padding: 0.75rem;
+            background: rgba(250, 250, 250, 0.5);
+            border-top: 1px solid rgba(208, 208, 208, 0.4);
+        }
+
+        .iteration-item.expanded .iteration-cycles {
+            display: block;
+            animation: fadeIn 0.2s ease;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+
+        .cycle-btn {
+            width: 100%;
+            padding: 0.65rem 1rem;
+            background: transparent;
+            border: 1px solid transparent;
+            border-radius: 8px;
+            color: var(--text-secondary);
+            font-size: 0.8rem;
+            font-weight: 500;
+            cursor: pointer;
+            text-align: left;
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 0.25rem;
+        }
+
+        .cycle-btn:hover {
+            background: rgba(240, 240, 240, 0.8);
+            color: var(--text-primary);
+            transform: translateX(4px);
+        }
+
+        .cycle-btn.active {
+            background: linear-gradient(135deg, rgba(65, 105, 225, 0.15) 0%, rgba(250, 128, 114, 0.1) 100%);
+            border-color: rgba(65, 105, 225, 0.5);
+            color: var(--accent-royalblue);
+            box-shadow: 0 0 15px rgba(65, 105, 225, 0.15);
+        }
+
+        /* Viewer Area */
+        .viewer-area {
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+            align-self: start;
+        }
+
+        .viewer-container {
+            background: linear-gradient(180deg, rgba(255, 255, 255, 0.98) 0%, rgba(250, 250, 250, 0.95) 100%);
+            border: 1px solid rgba(208, 208, 208, 0.6);
+            border-radius: 20px;
+            overflow: hidden;
+            position: relative;
+            height: 450px;
+            max-height: 450px;
+            box-shadow: 
+                0 20px 60px rgba(0, 0, 0, 0.5),
+                inset 0 1px 0 rgba(255, 255, 255, 0.05),
+                0 0 40px rgba(65, 105, 225, 0.05);
+        }
+
+        #viewer3d {
+            width: 100%;
+            height: 100%;
+        }
+
+        .viewer-controls {
+            position: absolute;
+            bottom: 1.25rem;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            gap: 0.4rem;
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(20px);
+            padding: 0.6rem 0.8rem;
+            border-radius: 14px;
+            border: 1px solid rgba(208, 208, 208, 0.6);
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+        }
+
+        .viewer-btn {
+            padding: 0.5rem 0.9rem;
+            background: rgba(245, 245, 245, 0.9);
+            border: 1px solid rgba(208, 208, 208, 0.5);
+            border-radius: 8px;
+            color: var(--text-secondary);
+            font-size: 0.75rem;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .viewer-btn:hover {
+            background: rgba(240, 240, 240, 0.95);
+            color: var(--text-primary);
+            transform: translateY(-1px);
+        }
+
+        .viewer-btn.active {
+            background: linear-gradient(135deg, var(--accent-salmon) 0%, var(--accent-royalblue) 100%);
+            color: #fff;
+            border-color: var(--accent-royalblue);
+            box-shadow: 0 0 15px rgba(65, 105, 225, 0.4);
+        }
+
+        /* Trajectory Player */
+        .trajectory-player {
+            background: linear-gradient(135deg, rgba(255, 255, 255, 0.95) 0%, rgba(248, 248, 248, 0.9) 100%);
+            border: 1px solid rgba(208, 208, 208, 0.6);
+            border-radius: 16px;
+            padding: 1.25rem;
+            display: none;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+        }
+
+        .trajectory-player.visible {
+            display: block;
+            animation: slideUp 0.3s ease;
+        }
+
+        @keyframes slideUp {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .trajectory-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 1rem;
+        }
+
+        .trajectory-title {
+            font-size: 0.85rem;
+            font-weight: 600;
+            color: var(--accent-salmon);
+        }
+
+        .trajectory-controls {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+        }
+
+        .play-btn {
+            width: 42px;
+            height: 42px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, var(--accent-salmon) 0%, var(--accent-royalblue) 100%);
+            border: none;
+            color: #fff;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            box-shadow: 0 4px 20px rgba(65, 105, 225, 0.4);
+            font-size: 1rem;
+        }
+
+        .play-btn:hover {
+            transform: scale(1.1);
+            box-shadow: 0 6px 30px rgba(250, 128, 114, 0.5);
+        }
+
+        .play-btn:active {
+            transform: scale(0.95);
+        }
+
+        .trajectory-slider {
+            flex: 1;
+            -webkit-appearance: none;
+            appearance: none;
+            height: 6px;
+            background: rgba(208, 208, 208, 0.8);
+            border-radius: 3px;
+            outline: none;
+        }
+
+        .trajectory-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 18px;
+            height: 18px;
+            background: linear-gradient(135deg, var(--accent-salmon) 0%, var(--accent-royalblue) 100%);
+            border-radius: 50%;
+            cursor: pointer;
+            box-shadow: 0 0 10px rgba(65, 105, 225, 0.5);
+            transition: all 0.2s;
+        }
+
+        .trajectory-slider::-webkit-slider-thumb:hover {
+            transform: scale(1.2);
+        }
+
+        .trajectory-label {
+            font-size: 0.8rem;
+            color: var(--text-secondary);
+            min-width: 80px;
+            text-align: right;
+            font-weight: 500;
+        }
+
+        /* Align button in trajectory controls */
+        .trajectory-controls .viewer-btn {
+            padding: 0.4rem 0.75rem;
+            font-size: 0.75rem;
+            margin-left: 0.5rem;
+        }
+        
+        .trajectory-controls .viewer-btn.active {
+            background: linear-gradient(135deg, #30d158 0%, #4169e1 100%);
+        }
+
+        /* Right Panel - Metrics */
+        .metrics-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 0.75rem;
+            margin-bottom: 1.25rem;
+        }
+
+        .metric-card {
+            background: linear-gradient(135deg, rgba(255, 255, 255, 0.9) 0%, rgba(248, 248, 248, 0.95) 100%);
+            border: 1px solid rgba(208, 208, 208, 0.5);
+            border-radius: 14px;
+            padding: 1.25rem 1rem;
+            text-align: center;
+            position: relative;
+            overflow: hidden;
+            transition: all 0.3s ease;
+        }
+
+        .metric-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 3px;
+            background: var(--gradient-3);
+            opacity: 0.5;
+        }
+
+        .metric-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 25px rgba(0, 0, 0, 0.3);
+        }
+
+        .metric-value {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 1.6rem;
+            font-weight: 700;
+            background: var(--gradient-main);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            line-height: 1.2;
+        }
+
+        .metric-label {
+            font-size: 0.65rem;
+            text-transform: uppercase;
+            letter-spacing: 0.1em;
+            color: var(--text-muted);
+            margin-top: 0.4rem;
+            font-weight: 600;
+        }
+
+        .metric-card.iptm::before {
+            background: linear-gradient(90deg, #30d158, #4169e1);
+        }
+        .metric-card.iptm .metric-value {
+            background: linear-gradient(135deg, #30d158 0%, #4169e1 100%);
+            -webkit-background-clip: text;
+            background-clip: text;
+        }
+
+        .metric-card.plddt::before {
+            background: linear-gradient(90deg, #fa8072, #4169e1);
+        }
+        .metric-card.plddt .metric-value {
+            background: linear-gradient(135deg, #fa8072 0%, #4169e1 100%);
+            -webkit-background-clip: text;
+            background-clip: text;
+        }
+
+        .metric-card.ipsae::before {
+            background: linear-gradient(90deg, #4169e1, #9370db);
+        }
+        .metric-card.ipsae .metric-value {
+            background: linear-gradient(135deg, #4169e1 0%, #9370db 100%);
+            -webkit-background-clip: text;
+            background-clip: text;
+        }
+
+        /* Sequence Display */
+        .sequence-box {
+            background: linear-gradient(135deg, rgba(255, 255, 255, 0.8) 0%, rgba(248, 248, 248, 0.9) 100%);
+            border: 1px solid rgba(208, 208, 208, 0.4);
+            border-radius: 12px;
+            padding: 1rem 1.25rem;
+            margin-bottom: 1rem;
+        }
+
+        .sequence-label {
+            font-size: 0.7rem;
+            text-transform: uppercase;
+            letter-spacing: 0.1em;
+            color: var(--accent-salmon);
+            margin-bottom: 0.6rem;
+            font-weight: 600;
+        }
+
+        .sequence-text {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.68rem;
+            word-break: break-all;
+            color: var(--text-secondary);
+            line-height: 1.7;
+            max-height: 80px;
+            overflow-y: auto;
+            padding: 0.5rem;
+            background: rgba(250, 250, 250, 0.8);
+            border-radius: 8px;
+        }
+
+        /* Charts */
+        .chart-container {
+            background: linear-gradient(135deg, rgba(255, 255, 255, 0.8) 0%, rgba(248, 248, 248, 0.9) 100%);
+            border: 1px solid rgba(208, 208, 208, 0.4);
+            border-radius: 14px;
+            padding: 1rem;
+            height: 180px;
+        }
+
+        /* Search */
+        .search-box {
+            padding: 0.85rem 1.25rem;
+            background: rgba(255, 255, 255, 0.8);
+            border: 1px solid rgba(208, 208, 208, 0.5);
+            border-radius: 12px;
+            color: var(--text-primary);
+            font-size: 0.875rem;
+            width: 100%;
+            margin-bottom: 1rem;
+            transition: all 0.3s ease;
+        }
+
+        .search-box::placeholder {
+            color: var(--text-muted);
+        }
+
+        .search-box:focus {
+            outline: none;
+            border-color: var(--accent-royalblue);
+            box-shadow: 0 0 20px rgba(65, 105, 225, 0.15);
+            background: rgba(255, 255, 255, 0.95);
+        }
+
+        /* File Upload */
+        .upload-zone {
+            border: 2px dashed var(--border-color);
+            border-radius: 12px;
+            padding: 2rem;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.2s;
+            margin-top: 1rem;
+        }
+
+        .upload-zone:hover {
+            border-color: var(--accent-cyan);
+            background: rgba(88, 166, 255, 0.05);
+        }
+
+        .upload-zone.dragover {
+            border-color: var(--accent-green);
+            background: rgba(63, 185, 80, 0.1);
+        }
+
+        .upload-icon {
+            font-size: 2rem;
+            margin-bottom: 0.5rem;
+        }
+
+        .upload-text {
+            font-size: 0.875rem;
+            color: var(--text-secondary);
+        }
+
+        /* Loading */
+        .loading {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            height: 100%;
+            color: var(--text-muted);
+        }
+
+        .spinner {
+            width: 40px;
+            height: 40px;
+            border: 3px solid var(--bg-tertiary);
+            border-top-color: var(--accent-cyan);
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        /* Empty state */
+        .empty-state {
+            text-align: center;
+            padding: 3rem 1rem;
+            color: var(--text-muted);
+        }
+
+        .empty-state-icon {
+            font-size: 3rem;
+            margin-bottom: 1rem;
+            opacity: 0.5;
+        }
+
+        /* Scrollbar */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: #f5f5f5;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: #d0d0d0;
+            border-radius: 4px;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: #b0b0b0;
+        }
+
+        /* Color legend */
+        .color-legend {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+            margin-top: 0.75rem;
+            padding-top: 0.75rem;
+            border-top: 1px solid var(--border-color);
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 0.25rem;
+            font-size: 0.7rem;
+            color: var(--text-muted);
+        }
+
+        .legend-color {
+            width: 12px;
+            height: 12px;
+            border-radius: 2px;
+        }
+
+        /* Responsive */
+        @media (max-width: 1400px) {
+            .main-container {
+                grid-template-columns: 280px 1fr 280px;
+            }
+        }
+
+        @media (max-width: 1100px) {
+            .main-container {
+                grid-template-columns: 1fr;
+            }
+            
+            .viewer-container {
+                height: 350px;
+                max-height: 350px;
+            }
+        }
+
+        /* Toast notifications */
+        .toast-container {
+            position: fixed;
+            bottom: 2rem;
+            right: 2rem;
+            z-index: 1000;
+        }
+
+        .toast {
+            background: linear-gradient(135deg, rgba(255, 255, 255, 0.98) 0%, rgba(250, 250, 250, 0.95) 100%);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(208, 208, 208, 0.6);
+            border-left: 3px solid var(--accent-cyan);
+            border-radius: 12px;
+            padding: 1rem 1.5rem;
+            margin-top: 0.75rem;
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            animation: toastSlideIn 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.4), 0 0 20px rgba(0, 212, 255, 0.1);
+            font-weight: 500;
+        }
+
+        .toast.error {
+            border-left-color: var(--accent-red);
+        }
+
+        @keyframes toastSlideIn {
+            from {
+                transform: translateX(120%);
+                opacity: 0;
+            }
+            to {
+                transform: translateX(0);
+                opacity: 1;
+            }
+        }
+    </style>
+</head>
+<body>
+    <header class="header">
+        <div class="header-content">
+            <div class="logo">
+                <div class="logo-icon">🧬</div>
+                <span class="logo-text">ProteinHunter Visualizer</span>
+            </div>
+            <div class="header-actions">
+                <label class="btn btn-secondary">
+                    📁 Upload PDB/CIF
+                    <input type="file" id="fileUpload" accept=".pdb,.cif" style="display: none;">
+                </label>
+                <button class="btn btn-primary" onclick="resetViewer()">
+                    🔄 Reset View
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <main class="main-container">
+        <!-- Left Panel: Projects & Structures -->
+        <aside class="panel">
+            <div class="panel-header">
+                <span class="panel-title">📁 Design Projects</span>
+                <button class="btn btn-secondary" style="padding: 0.25rem 0.5rem; font-size: 0.75rem;" onclick="refreshProjects()">⟳</button>
+            </div>
+            <div class="panel-content">
+                <input type="text" class="search-box" id="projectSearch" placeholder="🔍 Search projects...">
+                <div id="projectList" class="project-list">
+                    <div class="loading">
+                        <div class="spinner"></div>
+                    </div>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Center: Viewer -->
+        <section class="viewer-area">
+            <div class="viewer-container">
+                <div id="viewer3d"></div>
+                <div class="viewer-controls">
+                    <button class="viewer-btn active" data-style="cartoon" onclick="setStyle('cartoon', this)">Cartoon</button>
+                    <button class="viewer-btn" data-style="stick" onclick="setStyle('stick', this)">Stick</button>
+                    <button class="viewer-btn" data-style="sphere" onclick="setStyle('sphere', this)">Sphere</button>
+                    <button class="viewer-btn" data-style="surface" onclick="setStyle('surface', this)">Surface</button>
+                    <span style="border-left: 1px solid var(--border-color); margin: 0 0.25rem;"></span>
+                    <button class="viewer-btn active" data-color="plddt" onclick="setColor('plddt', this)">pLDDT</button>
+                    <button class="viewer-btn" data-color="chain" onclick="setColor('chain', this)">Chain</button>
+                    <button class="viewer-btn" data-color="ss" onclick="setColor('ss', this)">SS</button>
+                </div>
+            </div>
+            
+            <div class="trajectory-player" id="trajectoryPlayer">
+                <div class="trajectory-header">
+                    <span class="trajectory-title">🎬 Design Trajectory</span>
+                    <span id="trajectoryInfo" class="trajectory-label">Cycle 0 / 0</span>
+                </div>
+                <div class="trajectory-controls">
+                    <button class="play-btn" id="playBtn" onclick="togglePlay()">▶</button>
+                    <input type="range" class="trajectory-slider" id="trajectorySlider" min="0" max="0" value="0" onchange="seekTrajectory(this.value)">
+                    <span class="trajectory-label" id="cycleLabel">Cycle 0</span>
+                    <button class="viewer-btn active" id="alignBtn" onclick="toggleAlignment(this)" title="Align structures by target chain">
+                        🎯 Align
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- Right Panel: Structure Info & Metrics -->
+        <aside class="panel">
+            <div class="panel-header">
+                <span class="panel-title">📊 Structure Info</span>
+            </div>
+            <div class="panel-content">
+                <div id="structureInfo">
+                    <div class="empty-state">
+                        <div class="empty-state-icon">🧪</div>
+                        <p>Select a structure to view details</p>
+                    </div>
+                </div>
+                
+                <div id="metricsPanel" style="display: none;">
+                    <div class="metrics-grid">
+                        <div class="metric-card iptm">
+                            <div class="metric-value" id="metricIptm">-</div>
+                            <div class="metric-label">iPTM</div>
+                        </div>
+                        <div class="metric-card plddt">
+                            <div class="metric-value" id="metricPlddt">-</div>
+                            <div class="metric-label">pLDDT</div>
+                        </div>
+                        <div class="metric-card ipsae">
+                            <div class="metric-value" id="metricIpsae">-</div>
+                            <div class="metric-label">ipSAE</div>
+                        </div>
+                        <div class="metric-card">
+                            <div class="metric-value" id="metricLength">-</div>
+                            <div class="metric-label">Length</div>
+                        </div>
+                    </div>
+                    
+                    <div class="sequence-box">
+                        <div class="sequence-label">Binder Sequence</div>
+                        <div class="sequence-text" id="sequenceText">-</div>
+                    </div>
+                    
+                    <div class="chart-container">
+                        <canvas id="metricsChart"></canvas>
+                    </div>
+                    
+                    <div class="color-legend">
+                        <div class="legend-item">
+                            <div class="legend-color" style="background: #FF7D45;"></div>
+                            <span>pLDDT &lt;50</span>
+                        </div>
+                        <div class="legend-item">
+                            <div class="legend-color" style="background: #FFDB13;"></div>
+                            <span>50-70</span>
+                        </div>
+                        <div class="legend-item">
+                            <div class="legend-color" style="background: #65CBF3;"></div>
+                            <span>70-90</span>
+                        </div>
+                        <div class="legend-item">
+                            <div class="legend-color" style="background: #0053D6;"></div>
+                            <span>&gt;90</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </aside>
+    </main>
+
+    <div class="toast-container" id="toastContainer"></div>
+
+    <script>
+        // ========== State ==========
+        let viewer = null;
+        let currentProject = null;
+        let currentIteration = null;
+        let currentCycle = null;
+        let trajectory = [];
+        let isPlaying = false;
+        let playInterval = null;
+        let currentStyle = 'cartoon';
+        let currentColor = 'plddt';
+        let metricsChart = null;
+        let projectMetrics = [];
+
+        // ========== Initialization ==========
+        document.addEventListener('DOMContentLoaded', () => {
+            initViewer();
+            loadProjects();
+            setupEventListeners();
+        });
+
+        function initViewer() {
+            const container = document.getElementById('viewer3d');
+            viewer = $3Dmol.createViewer(container, {
+                backgroundColor: '#ffffff',
+                antialias: true,
+            });
+            viewer.setClickable({}, true, (atom) => {
+                if (atom) {
+                    showToast(`${atom.resn}${atom.resi} (Chain ${atom.chain})`);
+                }
+            });
+        }
+
+        function setupEventListeners() {
+            // File upload
+            document.getElementById('fileUpload').addEventListener('change', handleFileUpload);
+            
+            // Project search
+            document.getElementById('projectSearch').addEventListener('input', filterProjects);
+            
+            // Drag and drop
+            const viewer = document.getElementById('viewer3d');
+            viewer.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+            });
+            viewer.addEventListener('drop', handleFileDrop);
+        }
+
+        // ========== API Functions ==========
+        async function loadProjects() {
+            const container = document.getElementById('projectList');
+            try {
+                const response = await fetch('/api/projects');
+                const projects = await response.json();
+                
+                if (projects.length === 0) {
+                    container.innerHTML = `
+                        <div class="empty-state">
+                            <div class="empty-state-icon">📂</div>
+                            <p>No projects found</p>
+                            <p style="font-size: 0.75rem; margin-top: 0.5rem;">Upload a PDB/CIF file to get started</p>
+                        </div>
+                    `;
+                    return;
+                }
+                
+                container.innerHTML = projects.map(p => `
+                    <div class="project-item" data-name="${p.name}" onclick="selectProject('${p.name}')">
+                        <div class="project-name">${p.name}</div>
+                        <div class="project-meta">
+                            <span class="project-badge">${p.num_iterations} designs</span>
+                            <span class="project-badge">${p.num_cycles} cycles</span>
+                            ${p.has_high_iptm ? '<span class="project-badge badge-success">✓ High iPTM</span>' : ''}
+                        </div>
+                    </div>
+                `).join('');
+            } catch (error) {
+                console.error('Failed to load projects:', error);
+                container.innerHTML = `<div class="empty-state">Error loading projects</div>`;
+            }
+        }
+
+        async function selectProject(projectName) {
+            // Update UI
+            document.querySelectorAll('.project-item').forEach(el => el.classList.remove('active'));
+            document.querySelector(`.project-item[data-name="${projectName}"]`)?.classList.add('active');
+            
+            currentProject = projectName;
+            metricsPanelInitialized = false;  // Reset for new project
+            lastChartIteration = null;
+            
+            // Load iterations
+            try {
+                const response = await fetch(`/api/project/${encodeURIComponent(projectName)}/iterations`);
+                const iterations = await response.json();
+                
+                // Load metrics
+                const metricsResponse = await fetch(`/api/project/${encodeURIComponent(projectName)}/metrics`);
+                projectMetrics = await metricsResponse.json();
+                
+                renderIterations(iterations);
+            } catch (error) {
+                console.error('Failed to load iterations:', error);
+                showToast('Failed to load project', 'error');
+            }
+        }
+
+        function renderIterations(iterations) {
+            const container = document.getElementById('projectList');
+            
+            // Add back button and iterations
+            let html = `
+                <button class="btn btn-secondary" style="width: 100%; margin-bottom: 1rem;" onclick="loadProjects()">
+                    ← Back to Projects
+                </button>
+                <div class="iteration-tree">
+            `;
+            
+            iterations.forEach(iter => {
+                html += `
+                    <div class="iteration-item" data-iteration="${iter.iteration}">
+                        <div class="iteration-header" onclick="toggleIteration(${iter.iteration})">
+                            <span class="iteration-label">🧬 Design ${iter.iteration}</span>
+                            <span style="font-size: 0.75rem; color: var(--text-muted);">${iter.num_cycles} cycles</span>
+                        </div>
+                        <div class="iteration-cycles">
+                            <button class="cycle-btn" onclick="loadTrajectory(${iter.iteration})">
+                                🎬 Play Trajectory
+                            </button>
+                            ${iter.structures.map(s => `
+                                <button class="cycle-btn" data-path="${s.path}" onclick="loadStructure('${s.path}', ${iter.iteration}, ${s.cycle})">
+                                    Cycle ${s.cycle}
+                                    <span style="font-size: 0.7rem; opacity: 0.7;">${s.format.toUpperCase()}</span>
+                                </button>
+                            `).join('')}
+                        </div>
+                    </div>
+                `;
+            });
+            
+            html += '</div>';
+            container.innerHTML = html;
+        }
+
+        function toggleIteration(iteration) {
+            const item = document.querySelector(`.iteration-item[data-iteration="${iteration}"]`);
+            item.classList.toggle('expanded');
+        }
+
+        async function loadStructure(path, iteration = null, cycle = null) {
+            try {
+                const response = await fetch(`/api/structure?path=${encodeURIComponent(path)}`);
+                const data = await response.json();
+                
+                if (data.error) {
+                    showToast(data.error, 'error');
+                    return;
+                }
+                
+                displayStructure(data.content, data.format);
+                
+                currentIteration = iteration;
+                currentCycle = cycle;
+                
+                // Update metrics panel
+                updateMetricsPanel(iteration, cycle);
+                
+                // Update active state
+                document.querySelectorAll('.cycle-btn').forEach(el => el.classList.remove('active'));
+                document.querySelector(`.cycle-btn[data-path="${path}"]`)?.classList.add('active');
+                
+                showToast(`Loaded: ${data.filename}`);
+            } catch (error) {
+                console.error('Failed to load structure:', error);
+                showToast('Failed to load structure', 'error');
+            }
+        }
+
+        async function loadTrajectory(iteration) {
+            try {
+                const response = await fetch(`/api/trajectory?project=${encodeURIComponent(currentProject)}&iteration=${iteration}`);
+                trajectory = await response.json();
+                
+                if (trajectory.length === 0) {
+                    showToast('No structures found in trajectory', 'error');
+                    return;
+                }
+                
+                currentIteration = iteration;
+                referenceAtoms = null;  // Reset reference for new trajectory
+                
+                // Show trajectory player
+                const player = document.getElementById('trajectoryPlayer');
+                player.classList.add('visible');
+                
+                // Setup slider
+                const slider = document.getElementById('trajectorySlider');
+                slider.max = trajectory.length - 1;
+                slider.value = 0;
+                
+                // Display first frame (this will set referenceAtoms)
+                seekTrajectory(0);
+                
+                document.getElementById('trajectoryInfo').textContent = `Design ${iteration} | ${trajectory.length} cycles`;
+                
+                showToast(`Loaded trajectory: ${trajectory.length} cycles` + (alignToTarget ? ' (aligned)' : ''));
+            } catch (error) {
+                console.error('Failed to load trajectory:', error);
+                showToast('Failed to load trajectory', 'error');
+            }
+        }
+
+        function displayStructure(content, format) {
+            viewer.removeAllModels();
+            viewer.addModel(content, format);
+            applyStyle();
+            viewer.zoomTo();
+            viewer.zoom(0.8);  // Zoom out a bit to show full structure
+            viewer.render();
+        }
+
+        // AlphaFold pLDDT color scheme
+        function plddtColor(atom) {
+            const b = atom.b;  // pLDDT stored in b-factor
+            if (b > 90) return '#0053D6';       // Dark blue - very high confidence
+            if (b > 70) return '#65CBF3';       // Light blue - confident
+            if (b > 50) return '#FFDB13';       // Yellow - low confidence
+            return '#FF7D45';                    // Orange - very low confidence
+        }
+
+        function applyStyle() {
+            viewer.setStyle({}, {}); // Clear styles
+            
+            const styleSpec = {};
+            
+            // Color scheme
+            if (currentColor === 'plddt') {
+                styleSpec.colorfunc = plddtColor;
+            } else if (currentColor === 'chain') {
+                styleSpec.colorscheme = 'chain';
+            } else if (currentColor === 'ss') {
+                styleSpec.colorscheme = 'ssPyMOL';
+            }
+            
+            // Style type
+            if (currentStyle === 'cartoon') {
+                viewer.setStyle({}, { cartoon: styleSpec });
+            } else if (currentStyle === 'stick') {
+                viewer.setStyle({}, { stick: { ...styleSpec, radius: 0.15 } });
+            } else if (currentStyle === 'sphere') {
+                viewer.setStyle({}, { sphere: { ...styleSpec, radius: 0.5 } });
+            } else if (currentStyle === 'surface') {
+                viewer.setStyle({}, { cartoon: styleSpec });
+                viewer.addSurface($3Dmol.SurfaceType.VDW, { opacity: 0.7, colorscheme: styleSpec.colorscheme });
+            }
+            
+            // Style ligands differently
+            viewer.setStyle({ hetflag: true }, { stick: { radius: 0.2, colorscheme: 'default' } });
+            
+            viewer.render();
+        }
+
+        function setStyle(style, btn) {
+            currentStyle = style;
+            document.querySelectorAll('.viewer-btn[data-style]').forEach(el => el.classList.remove('active'));
+            btn.classList.add('active');
+            applyStyle();
+        }
+
+        function setColor(color, btn) {
+            currentColor = color;
+            document.querySelectorAll('.viewer-btn[data-color]').forEach(el => el.classList.remove('active'));
+            btn.classList.add('active');
+            applyStyle();
+        }
+
+        function resetViewer() {
+            viewer.zoomTo();
+            viewer.zoom(0.8);  // Zoom out a bit to show full structure
+            viewer.render();
+        }
+
+        // ========== Trajectory Player ==========
+        // ProteinHunter convention: Binder = Chain A, Target = Chain B
+        let referenceTargetCoords = null;  // Store reference TARGET chain (B) CA atoms for alignment
+        let alignToTarget = true;   // Enable alignment by default
+        
+        function toggleAlignment(btn) {
+            alignToTarget = !alignToTarget;
+            btn.classList.toggle('active', alignToTarget);
+            
+            // Re-seek to current frame to apply/remove alignment
+            const slider = document.getElementById('trajectorySlider');
+            if (trajectory.length > 0) {
+                seekTrajectory(parseInt(slider.value));
+            }
+            
+            showToast(alignToTarget ? '🎯 Aligned by target (Chain B)' : 'Alignment disabled');
+        }
+        
+        // Extract CA atom coordinates for a chain
+        function getChainCACoords(model, chainId) {
+            const atoms = model.selectedAtoms({chain: chainId, atom: 'CA'});
+            return atoms.map(a => ({x: a.x, y: a.y, z: a.z, resi: a.resi}));
+        }
+        
+        // Calculate centroid of coordinates
+        function getCentroid(coords) {
+            const n = coords.length;
+            if (n === 0) return {x: 0, y: 0, z: 0};
+            const sum = coords.reduce((acc, c) => ({x: acc.x + c.x, y: acc.y + c.y, z: acc.z + c.z}), {x: 0, y: 0, z: 0});
+            return {x: sum.x / n, y: sum.y / n, z: sum.z / n};
+        }
+        
+        // Align model by TARGET chain (B) - keeps target fixed, shows binder evolution
+        function alignModelByTarget(model, refTargetCoords) {
+            // Get current frame's TARGET chain (B) coordinates
+            const currentTargetCoords = getChainCACoords(model, 'B');
+            if (currentTargetCoords.length === 0 || refTargetCoords.length === 0) return;
+            
+            const refCentroid = getCentroid(refTargetCoords);
+            const currCentroid = getCentroid(currentTargetCoords);
+            
+            // Calculate translation vector to move current target to match reference target
+            const dx = refCentroid.x - currCentroid.x;
+            const dy = refCentroid.y - currCentroid.y;
+            const dz = refCentroid.z - currCentroid.z;
+            
+            // Apply translation to ALL atoms (both chains) - this keeps target fixed
+            const allAtoms = model.selectedAtoms({});
+            allAtoms.forEach(atom => {
+                atom.x += dx;
+                atom.y += dy;
+                atom.z += dz;
+            });
+        }
+        
+        function seekTrajectory(index) {
+            index = parseInt(index);
+            if (index < 0 || index >= trajectory.length) return;
+            
+            const frame = trajectory[index];
+            
+            viewer.removeAllModels();
+            const model = viewer.addModel(frame.content, frame.format);
+            
+            // Store reference TARGET chain (B) coordinates on first frame
+            if (index === 0) {
+                // Target is Chain B in ProteinHunter
+                referenceTargetCoords = getChainCACoords(model, 'B');
+                // Fallback to chain A if B not found (different naming convention)
+                if (referenceTargetCoords.length === 0) {
+                    referenceTargetCoords = getChainCACoords(model, 'A');
+                }
+            }
+            
+            // Align by TARGET chain (B) - keeps target fixed, binder moves
+            if (alignToTarget && referenceTargetCoords && referenceTargetCoords.length > 0 && index > 0) {
+                alignModelByTarget(model, referenceTargetCoords);
+            }
+            
+            applyStyle();
+            
+            if (index === 0) {
+                viewer.zoomTo();
+                viewer.zoom(0.8);
+            }
+            viewer.render();
+            
+            document.getElementById('trajectorySlider').value = index;
+            document.getElementById('cycleLabel').textContent = `Cycle ${frame.cycle}`;
+            
+            currentCycle = frame.cycle;
+            updateMetricsPanel(currentIteration, frame.cycle);
+        }
+
+        function togglePlay() {
+            if (isPlaying) {
+                stopPlay();
+            } else {
+                startPlay();
+            }
+        }
+
+        function startPlay() {
+            isPlaying = true;
+            document.getElementById('playBtn').textContent = '⏸';
+            
+            playInterval = setInterval(() => {
+                const slider = document.getElementById('trajectorySlider');
+                let next = parseInt(slider.value) + 1;
+                if (next >= trajectory.length) {
+                    next = 0;
+                }
+                seekTrajectory(next);
+            }, 1000);
+        }
+
+        function stopPlay() {
+            isPlaying = false;
+            document.getElementById('playBtn').textContent = '▶';
+            if (playInterval) {
+                clearInterval(playInterval);
+                playInterval = null;
+            }
+        }
+
+        // ========== Metrics ==========
+        let lastChartIteration = null;  // Track to avoid recreating chart
+        let metricsPanelInitialized = false;
+        
+        function updateMetricsPanel(iteration, cycle, forceChartUpdate = false) {
+            const panel = document.getElementById('metricsPanel');
+            const infoPanel = document.getElementById('structureInfo');
+            
+            // Show metrics panel once and keep it visible
+            if (!metricsPanelInitialized && iteration !== null) {
+                panel.style.display = 'block';
+                infoPanel.style.display = 'none';
+                metricsPanelInitialized = true;
+            }
+            
+            // Find matching metrics
+            const metrics = projectMetrics.find(m => 
+                m.iteration == iteration && m.cycle == cycle
+            );
+            
+            // Update metric values smoothly (no display toggling)
+            const iptmEl = document.getElementById('metricIptm');
+            const plddtEl = document.getElementById('metricPlddt');
+            const ipsaeEl = document.getElementById('metricIpsae');
+            const lengthEl = document.getElementById('metricLength');
+            const seqEl = document.getElementById('sequenceText');
+            
+            if (metrics) {
+                iptmEl.textContent = metrics.iptm ? parseFloat(metrics.iptm).toFixed(3) : '-';
+                plddtEl.textContent = metrics.plddt ? parseFloat(metrics.plddt).toFixed(1) : '-';
+                ipsaeEl.textContent = metrics.ipsae_mean ? parseFloat(metrics.ipsae_mean).toFixed(3) : '-';
+                
+                const seq = metrics.binder_seq || '-';
+                seqEl.textContent = seq;
+                lengthEl.textContent = seq !== '-' ? seq.length : '-';
+            } else {
+                iptmEl.textContent = '-';
+                plddtEl.textContent = '-';
+                ipsaeEl.textContent = '-';
+                lengthEl.textContent = '-';
+                seqEl.textContent = '-';
+            }
+            
+            // Only update chart if iteration changed (not every frame)
+            if (lastChartIteration !== iteration || forceChartUpdate) {
+                lastChartIteration = iteration;
+                updateMetricsChart(iteration);
+            }
+        }
+
+        function updateMetricsChart(iteration) {
+            const ctx = document.getElementById('metricsChart').getContext('2d');
+            
+            // Get metrics for this iteration
+            const iterMetrics = projectMetrics
+                .filter(m => m.iteration == iteration)
+                .sort((a, b) => a.cycle - b.cycle);
+            
+            if (iterMetrics.length === 0) return;
+            
+            const labels = iterMetrics.map(m => `Cycle ${m.cycle}`);
+            const iptmData = iterMetrics.map(m => m.iptm || null);
+            const plddtData = iterMetrics.map(m => m.plddt ? m.plddt / 100 : null);
+            
+            // Only destroy if exists
+            if (metricsChart) {
+                metricsChart.destroy();
+            }
+            
+            metricsChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: labels,
+                    datasets: [
+                        {
+                            label: 'iPTM',
+                            data: iptmData,
+                            borderColor: '#30d158',
+                            backgroundColor: 'rgba(48, 209, 88, 0.1)',
+                            tension: 0.3,
+                            fill: true,
+                            pointRadius: 5,
+                            pointHoverRadius: 7,
+                            borderWidth: 2,
+                        },
+                        {
+                            label: 'pLDDT',
+                            data: plddtData,
+                            borderColor: '#fa8072',
+                            backgroundColor: 'rgba(250, 128, 114, 0.1)',
+                            tension: 0.3,
+                            fill: true,
+                            pointRadius: 5,
+                            pointHoverRadius: 7,
+                            borderWidth: 2,
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    animation: {
+                        duration: 300  // Faster animation
+                    },
+                    plugins: {
+                        legend: {
+                            display: true,
+                            position: 'top',
+                            labels: {
+                                color: '#4a4a4a',
+                                font: { size: 10 },
+                                padding: 10,
+                            }
+                        }
+                    },
+                    scales: {
+                        y: {
+                            min: 0,
+                            max: 1,
+                            grid: { color: 'rgba(208, 208, 208, 0.5)' },
+                            ticks: { color: '#4a4a4a', font: { size: 10 } }
+                        },
+                        x: {
+                            grid: { color: 'rgba(208, 208, 208, 0.5)' },
+                            ticks: { color: '#4a4a4a', font: { size: 10 } }
+                        }
+                    }
+                }
+            });
+        }
+
+        // ========== File Upload ==========
+        async function handleFileUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            
+            const formData = new FormData();
+            formData.append('file', file);
+            
+            try {
+                const response = await fetch('/api/upload', {
+                    method: 'POST',
+                    body: formData,
+                });
+                const data = await response.json();
+                
+                if (data.error) {
+                    showToast(data.error, 'error');
+                    return;
+                }
+                
+                displayStructure(data.content, data.format);
+                showToast(`Uploaded: ${data.filename}`);
+                
+                // Hide metrics panel for uploaded files
+                document.getElementById('metricsPanel').style.display = 'none';
+                document.getElementById('structureInfo').style.display = 'block';
+                document.getElementById('structureInfo').innerHTML = `
+                    <div class="metric-card" style="text-align: left;">
+                        <div class="metric-label" style="margin-bottom: 0.5rem;">Uploaded File</div>
+                        <p style="font-size: 0.85rem;">${data.filename}</p>
+                    </div>
+                `;
+            } catch (error) {
+                console.error('Upload failed:', error);
+                showToast('Upload failed', 'error');
+            }
+            
+            // Reset input
+            event.target.value = '';
+        }
+
+        function handleFileDrop(event) {
+            event.preventDefault();
+            event.stopPropagation();
+            
+            const file = event.dataTransfer.files[0];
+            if (file && (file.name.endsWith('.pdb') || file.name.endsWith('.cif'))) {
+                const fakeEvent = { target: { files: [file], value: '' } };
+                handleFileUpload(fakeEvent);
+            } else {
+                showToast('Please drop a PDB or CIF file', 'error');
+            }
+        }
+
+        // ========== Utilities ==========
+        function filterProjects() {
+            const query = document.getElementById('projectSearch').value.toLowerCase();
+            document.querySelectorAll('.project-item').forEach(item => {
+                const name = item.dataset.name.toLowerCase();
+                item.style.display = name.includes(query) ? 'block' : 'none';
+            });
+        }
+
+        function refreshProjects() {
+            loadProjects();
+            showToast('Projects refreshed');
+        }
+
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toastContainer');
+            const toast = document.createElement('div');
+            toast.className = 'toast';
+            toast.innerHTML = `
+                <span>${type === 'success' ? '✓' : '⚠'}</span>
+                <span>${message}</span>
+            `;
+            container.appendChild(toast);
+            
+            setTimeout(() => {
+                toast.style.animation = 'slideIn 0.3s ease reverse';
+                setTimeout(() => toast.remove(), 300);
+            }, 3000);
+        }
+    </script>
+</body>
+</html>

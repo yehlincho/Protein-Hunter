@@ -21,7 +21,6 @@ if af3_source and af3_source not in sys.path:
     sys.path.insert(0, af3_source)
 
 from alphafold3.data import pipeline
-
 from alphafold3.data import featurisation
 from alphafold3.constants import chemical_components
 from alphafold3.model import model, params, post_processing, features
@@ -33,6 +32,7 @@ from jax import numpy as jnp
 
 # Import from pipeline module - don't redefine these locally
 from pipeline import Input, make_model_config, ModelRunner, predict_structure, write_outputs
+from af_utils import compute_binder_iptm
 
 _HOME_DIR = pathlib.Path(os.environ.get('HOME'))
 _DEFAULT_MODEL_DIR = _HOME_DIR / 'models'
@@ -322,14 +322,58 @@ def fold_sequence(sequence, seq_id, predictor, args, output_dir, data_pipeline_c
     inference_result = all_inference_results[0].inference_results[0]
     plddt = np.mean(inference_result.predicted_structure.atom_b_factor.tolist())
     
-    
+    # Get pTM, ipTM and ranking_score from confidence metrics
+    ptm = None
+    iptm = None
+    ranking_score = None
+    if hasattr(inference_result, 'predicted_structure'):
+        conf_metrics = inference_result.predicted_structure
+        if hasattr(conf_metrics, 'ptm'):
+            ptm = float(conf_metrics.ptm)
+        if hasattr(conf_metrics, 'iptm'):
+            iptm = float(conf_metrics.iptm)
+        if hasattr(conf_metrics, 'ranking_score'):
+            ranking_score = float(conf_metrics.ranking_score)
+
+    # Compute binder-specific iPTM from PAE (binder = chain A, asym_id=0)
+    binder_iptm = None
+    try:
+        if hasattr(inference_result, 'numerical_data') and 'full_pae' in inference_result.numerical_data:
+            pae_np = inference_result.numerical_data['full_pae']
+            if pae_np.ndim == 2:
+                pae_np = pae_np[np.newaxis, ...]
+            # Build asym_ids from sequence string (colon-separated chains)
+            chain_seqs = [s.strip() for s in sequence.split(':') if s.strip()]
+            asym_ids = []
+            for chain_idx, seq in enumerate(chain_seqs):
+                asym_ids.extend([chain_idx] * len(seq))
+            asym_ids = np.array(asym_ids)
+            num_tokens = len(asym_ids)
+            binder_iptm = compute_binder_iptm(pae_np, asym_ids, num_tokens)
+    except Exception as _e:
+        pass
+
     print(f"✓ Saved: {cif_path}")
     print(f"  pLDDT: {plddt:.3f}")
+    if ptm:
+        print(f"  pTM: {ptm:.3f}")
+    if iptm:
+        print(f"  ipTM (global): {iptm:.3f}")
+    if binder_iptm is not None:
+        print(f"  ipTM (binder): {binder_iptm:.3f}")
     
+    # Return in STANDARD FORMAT for validation module compatibility.
+    # iptm = binder-specific iPTM when available (excludes target-target chain pairs),
+    # falling back to global complex iPTM for single-chain targets where they are identical.
     return {
         'id': seq_id,
-        'pdb_path': str(cif_path),
+        'sequence': sequence,
+        'iptm': binder_iptm if binder_iptm is not None else iptm,
+        'iptm_global': iptm,
         'plddt': plddt,
+        'structure_path': str(cif_path),
+        'ptm': ptm,
+        'ranking_score': ranking_score,
     }
 
 
@@ -408,10 +452,13 @@ def main():
             import traceback
             print(f"✗ Error folding {row['id']}: {e}")
             traceback.print_exc()
+            # Error case - still use standard columns
             results.append({
                 'id': row['id'],
-                'pdb_path': None,
+                'sequence': row['sequence'],
+                'iptm': None,
                 'plddt': None,
+                'structure_path': None,
                 'ptm': None,
                 'error': str(e)
             })

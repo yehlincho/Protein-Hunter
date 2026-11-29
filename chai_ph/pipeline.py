@@ -1,4 +1,5 @@
 import os
+import subprocess
 import numpy as np
 import yaml
 import torch
@@ -26,6 +27,12 @@ from chai_ph.helpers import (
     compute_ca_rmsd,
 )
 from LigandMPNN.wrapper import LigandMPNNWrapper
+from utils.unified_output import (
+    HIGH_QUALITY_STRUCTURE_DIR,
+    HIGH_QUALITY_YAML_DIR,
+    get_csv_path,
+    get_summary_csv_path,
+)
 
 def optimize_protein_design(
     folder: ChaiFolder,
@@ -54,6 +61,7 @@ def optimize_protein_design(
     pde_cutoff_inter: float = 3.0,
     high_iptm_threshold: float = 0.8,
     high_plddt_threshold: float = 0.8,
+    max_alanine_percentage: float = 0.2,
     omit_AA: Optional[str] = None,
     randomize_template_sequence: bool = True,
     cyclic: bool = False,
@@ -105,7 +113,7 @@ def optimize_protein_design(
     binder_chain = 'A'
     target_chain = 'B'
 
-    high_iptm_dir = os.path.join(os.path.dirname(str(prefix)), "high_iptm_yaml")
+    high_iptm_dir = os.path.join(os.path.dirname(str(prefix)), HIGH_QUALITY_YAML_DIR)
 
     # Extract target sequence from PDB if not provided
     if target_pdb is not None and target_seq is None:
@@ -123,7 +131,15 @@ def optimize_protein_design(
         is_ligand_target = is_smiles(target_seq)
 
     is_binder_design = target_seq is not None
-    mpnn_model_type = "ligand_mpnn" if is_ligand_target else "soluble_mpnn"
+    # MPNN choice. Antibody (CDR-redesign) mode uses abmpnn — a ProteinMPNN-architecture
+    # checkpoint trained on antibody structures — the same default boltz_ph/pipeline.py
+    # and esmfold2_ph/pipeline.py pick for binder_type == "antibody". soluble_mpnn here
+    # redesigned CDRs with a generic soluble-protein prior, which is the wrong prior for
+    # a loop grafted on a fixed Ig framework.
+    if binder_mode == "antibody":
+        mpnn_model_type = "ligand_mpnn" if is_ligand_target else "abmpnn"
+    else:
+        mpnn_model_type = "ligand_mpnn" if is_ligand_target else "soluble_mpnn"
     target_entity_type = "ligand" if is_ligand_target else "protein"
     if is_binder_design:
         use_entity_names = [binder_chain, target_chain]
@@ -328,6 +344,10 @@ def optimize_protein_design(
             extra_args["--checkpoint_ligand_mpnn"] = os.path.join(
                 MODEL_DIR, "ligandmpnn_v_32_010_25.pt"
             )
+        elif mpnn_model_type == "abmpnn":
+            # LigandMPNNWrapper already maps abmpnn -> protein_mpnn architecture +
+            # model_params/abmpnn.pt; adding a checkpoint here would fight it.
+            pass
         else:
             extra_args["--checkpoint_soluble_mpnn"] = os.path.join(
                 MODEL_DIR, "solublempnn_v_48_020.pt"
@@ -336,6 +356,8 @@ def optimize_protein_design(
             extra_args["--omit_AA"] = omit_AA
         if alpha != 0:
             extra_args["--bias_AA"] = f"A:{alpha}"
+        if _antibody_framework_fixed:
+            extra_args["--fixed_residues"] = " ".join(_antibody_framework_fixed)
         CHAIN_TO_NUMBER = {
             "A": 0,"B": 1,"C": 2,"D": 3,"E": 4,"F": 5,"G": 6,"H": 7,"I": 8,"J": 9,
         }
@@ -432,6 +454,23 @@ def optimize_protein_design(
     metrics_list = []
     seq_per_cycle = []
 
+    # Antibody/CDR mode: fix framework, redesign only CDRs each cycle
+    _antibody_framework_fixed = []
+    if binder_mode == "antibody":
+        # Auto-detects VHH (1 domain) or scFv (2 domains: VH-linker-VL)
+        from utils.antibody_utils import extract_cdrs_from_antibody, framework_fixed_positions
+        full_seq, masked_seq, cdr_seqs, _ = extract_cdrs_from_antibody(initial_seq)
+        initial_seq = masked_seq
+        _antibody_framework_fixed = framework_fixed_positions(masked_seq, binder_chain)
+        # binder_mode describes the BINDER, but from here on it is used to describe the
+        # TARGET entity (folding opts, and the entity type written into the
+        # high-quality YAML). Resolve it from the target, not to a hardcoded "protein":
+        # an antibody against a SMILES target used to be written out as a protein chain.
+        binder_mode = "ligand" if is_ligand_target else ("protein" if is_binder_design else "none")
+        print(f"[CDR redesign] Antibody: {len(full_seq)} residues")
+        print(f"[CDR redesign] CDRs: " + ", ".join(f"{k}={v}" for k, v in cdr_seqs.items()))
+        print(f"[CDR redesign] Framework fixed: {len(_antibody_framework_fixed)} residues")
+
     # Step 0
     print(f"Initial seq: {initial_seq}")
     prev = {"seq": initial_seq}
@@ -476,6 +515,16 @@ def optimize_protein_design(
                 alpha = 0
             new_seq = design_sequence(step, prev, binder_chain, alpha=alpha, temperature=temperature)
             new = {"seq": new_seq}
+            # Pre-filter: skip any sequence with 6+ consecutive identical residues.
+            if is_binder_design and re.search(r'(.)\1{5}', new_seq):
+                print(f"Skipping fold: homo-repeat detected in sequence")
+                iptm_per_cycle.append(None)
+                plddt_per_cycle.append(None)
+                alanine_count_per_cycle.append(None)
+                ipae_per_cycle.append(None)
+                seq_per_cycle.append(new_seq)
+                metrics_list.append({"cycle": step + 1})
+                continue
             new["state"] = fold_sequence(new["seq"], prev)
             if new["state"] is None or new["state"].result is None:
                 print(
@@ -518,7 +567,7 @@ def optimize_protein_design(
                 is_binder_design
                 and metric_dict.get("iptm", 0.0) > high_iptm_threshold
                 and metric_dict.get("plddt", 0.0) > high_plddt_threshold
-                and metric_dict.get("alanine_count", 0)/len(new_seq) <= 0.2
+                and metric_dict.get("alanine_count", 0)/len(new_seq) <= max_alanine_percentage
                 and "seq" in new
             )
 
@@ -559,18 +608,22 @@ def optimize_protein_design(
                 elif binder_mode == "ligand":
                     target_sequence_entry = {
                         "ligand": {
-                            "id": [target_chain],     
+                            "id": [target_chain],
                             "smiles": target_seq,
                         }
                     }
-                sequences.append(target_sequence_entry)
+                else:
+                    # unconditional design: no target entity to write
+                    target_sequence_entry = None
+                if target_sequence_entry is not None:
+                    sequences.append(target_sequence_entry)
                 
                 with open(yaml_path, "w") as f:
                     yaml.dump({"sequences": sequences}, f)
                 print(f"✅ Saved high-ipTM YAML to {yaml_path}")
                 
                 # --- 3. Copy CIF ---
-                high_iptm_cif_dir = os.path.join(run_prefix_dir, "high_iptm_cif")
+                high_iptm_cif_dir = os.path.join(run_prefix_dir, HIGH_QUALITY_STRUCTURE_DIR)
                 os.makedirs(high_iptm_cif_dir, exist_ok=True)
                 cif_base_name = f"{base_filename}_structure.cif"
                 dest_cif_path = os.path.join(high_iptm_cif_dir, cif_base_name)
@@ -580,18 +633,28 @@ def optimize_protein_design(
                 shutil.copy(source_cif_path, dest_cif_path)
                 print(f"✅ Copied high-ipTM CIF to {dest_cif_path}")
 
-                # --- 4. Append to high-ipTM summary CSV ---
-                summary_csv_path = os.path.join(run_prefix_dir, "summary_high_iptm.csv")
+                # --- 4. Append to high-ipTM summary CSV (STANDARD FORMAT) ---
+                summary_csv_path = get_csv_path(run_prefix_dir)
                 
-                # Use the metrics we *just* calculated
-                metrics_to_save = metric_dict.copy()
-                
-                # Add the extra info
-                metrics_to_save["run_id"] = run_id
-                metrics_to_save["cycle"] = cycle_num
-                metrics_to_save["sequence"] = new["seq"]
-                metrics_to_save["cif_filename"] = cif_base_name
-                metrics_to_save["yaml_filename"] = yaml_base_name
+                # Build metrics in STANDARD FORMAT for validation module compatibility
+                metrics_to_save = {
+                    # === REQUIRED STANDARD COLUMNS ===
+                    "id": f"{run_id}_cycle{cycle_num}",
+                    "sequence": new["seq"],
+                    "iptm": metric_dict.get("iptm"),
+                    "plddt": metric_dict.get("plddt"),
+                    "structure_path": dest_cif_path,
+                    # === OPTIONAL STANDARD COLUMNS ===
+                    "ptm": metric_dict.get("ptm"),
+                    "ranking_score": metric_dict.get("ranking_score"),
+                    "run_id": run_id,
+                    "cycle": cycle_num,
+                    # === MODEL-SPECIFIC METRICS ===
+                    "ipae": metric_dict.get("ipae"),
+                    "alanine_count": metric_dict.get("alanine_count"),
+                    "cif_filename": cif_base_name,
+                    "yaml_filename": yaml_base_name
+                }
                 
                 # Use pandas to append (much cleaner)
                 file_exists = os.path.isfile(summary_csv_path)
@@ -599,9 +662,15 @@ def optimize_protein_design(
                 df_row.to_csv(summary_csv_path, mode='a', header=not file_exists, index=False)
                 print(f"✅ Appended high-ipTM metrics to {summary_csv_path}")
 
-            if (
-                new["state"].result["ranking_score"]
-                > best["state"].result["ranking_score"]
+            new_ala_pct = new_seq.count("A") / max(len(new_seq), 1) if new_seq else 1.0
+            best_ala_pct = best["seq"].count("A") / max(len(best["seq"]), 1) if best.get("seq") else 1.0
+            new_passes_ala = new_ala_pct <= max_alanine_percentage
+            best_passes_ala = best_ala_pct <= max_alanine_percentage
+            new_ranking = new["state"].result["ranking_score"]
+            best_ranking = best["state"].result["ranking_score"]
+
+            if (new_passes_ala and not best_passes_ala) or (
+                new_passes_ala == best_passes_ala and new_ranking > best_ranking
             ):
                 best = copy_prev(new)
                 best_step = step + 1
@@ -621,7 +690,7 @@ def optimize_protein_design(
             torch.cuda.empty_cache()
 
     # --- SAVE SUMMARY CSV outside the run folder: summary_all_runs.csv ---
-    summary_csv_path = os.path.abspath(os.path.join(os.path.dirname(str(prefix)), "summary_all_runs.csv"))
+    summary_csv_path = os.path.abspath(get_summary_csv_path(os.path.dirname(str(prefix))))
     os.makedirs(os.path.dirname(summary_csv_path), exist_ok=True)
 
     # Compose summary row for this run
@@ -632,7 +701,7 @@ def optimize_protein_design(
         summary_row[f"cycle_{cyclenum}_plddt"] = plddt_per_cycle[cyclenum]
         summary_row[f"cycle_{cyclenum}_ipae"] = ipae_per_cycle[cyclenum]
         summary_row[f"cycle_{cyclenum}_alanine"] = alanine_count_per_cycle[cyclenum]
-        summary_row[f"cycle_{cyclenum}_seq"] = seq_per_cycle[cyclenum]
+        summary_row[f"cycle_{cyclenum}_sequence"] = seq_per_cycle[cyclenum]
 
     # Write/append to summary_all_runs.csv
     # Keep all columns across runs
@@ -839,15 +908,10 @@ class ProteinHunter_Chai:
         self.render_freq = args.render_freq
         self.gpu_id = args.gpu_id
         self.jobname = re.sub(r"\W+", "", self.jobname)
-        self.use_alphafold3_validation = args.use_alphafold3_validation
-        self.alphafold_dir = args.alphafold_dir
-        self.af3_docker_name = args.af3_docker_name
-        self.af3_database_settings = args.af3_database_settings
-        self.hmmer_path = args.hmmer_path
-        self.use_msa_for_af3 = args.use_msa_for_af3
-        self.work_dir = args.work_dir
+        self.validate_with = args.validate_with
         self.high_iptm_threshold = args.high_iptm_threshold
         self.high_plddt_threshold = args.high_plddt_threshold
+        self.max_alanine_percentage = args.max_alanine_percentage
         self.plot = args.plot
         self.binder_chain = "A"
         self.target_chain = "B"
@@ -871,6 +935,10 @@ class ProteinHunter_Chai:
             else:
                 self.binder_mode = "protein"
 
+        # Antibody/CDR redesign mode: triggered when --seq is a nanobody sequence
+        if getattr(args, 'binder_type', 'protein') == 'antibody':
+            self.binder_mode = "antibody"
+
         self.seq_clean = clean_protein_sequence(self.seq)
         self.omit_AA = clean_protein_sequence(self.omit_aa)
         if self.omit_AA == "":
@@ -884,7 +952,11 @@ class ProteinHunter_Chai:
 
         self.opts = dict(
             use_esm=False,
-            use_esm_target=self.binder_mode == "protein",
+            # The target is an ordinary protein in antibody mode too — binder_mode
+            # describes the BINDER. Testing == "protein" silently dropped the target's
+            # ESM embeddings for every antibody run (chai has no MSA, so ESM is the
+            # target's only evolutionary signal).
+            use_esm_target=self.binder_mode in ("protein", "antibody"),
             pde_cutoff_intra=0.0,
             pde_cutoff_inter=0.0,
             partial_diffusion=0.0,
@@ -918,6 +990,63 @@ class ProteinHunter_Chai:
 
         self.target_entity_type = "ligand" if is_ligand_target else "protein"
 
+    def _extend_cmd_af3_validation(self, cmd: list, prefix: str) -> None:
+        """Append AF3-specific args to the validation command.
+
+        Handles three target types:
+          - Protein with target_seq: generates MSA in the host env (avoids SSL issues
+            inside the AF3 conda env), passes the .a3m path as --msa-mode.
+          - SMILES / ligand: passes --ligand-smiles instead of --target-sequence.
+          - Template-only (target_seq is None, target_pdb set): extracts seq from PDB,
+            generates MSA, and also forwards template path for AF3.
+        """
+        from pathlib import Path
+
+        # Resolve effective target sequence
+        effective_target = self.target_seq
+        if effective_target is None and self.target_pdb and self.target_pdb_chain:
+            try:
+                from af3_ph.af_utils import sequence_from_structure
+                seqs = sequence_from_structure(self.target_pdb, [self.target_pdb_chain])
+                if isinstance(seqs, dict):
+                    effective_target = list(seqs.values())[0]
+                elif isinstance(seqs, str):
+                    effective_target = seqs
+            except Exception as e:
+                print(f"  ⚠️  Could not extract target seq from {self.target_pdb}: {e}")
+
+        if effective_target and is_smiles(effective_target):
+            # Ligand target — pass SMILES directly, no MSA needed
+            cmd.extend(["--ligand-smiles", effective_target])
+        elif effective_target:
+            cmd.extend(["--target-sequence", effective_target])
+            # Generate MSA in the host (proteinhunter) Python env where SSL works,
+            # then pass the resulting .a3m path so AF3 validator can read it directly.
+            try:
+                from af3_ph.msa import process_msa
+                import hashlib
+                msa_dir = Path(prefix) / "msa_cache"
+                msa_dir.mkdir(parents=True, exist_ok=True)
+                seq_hash = hashlib.md5(effective_target.encode()).hexdigest()[:8]
+                print(f"  🔍 Pre-generating target MSA in host env (seq_hash={seq_hash})...")
+                msa_path = process_msa(
+                    chain_id=f"target_{seq_hash}",
+                    sequence=effective_target,
+                    msa_dir=msa_dir,
+                )
+                if msa_path and Path(msa_path).exists():
+                    cmd.extend(["--msa-mode", str(msa_path)])
+                    print(f"  ✓ MSA ready: {msa_path.name}")
+                else:
+                    cmd.extend(["--msa-mode", "single"])
+            except Exception as e:
+                print(f"  ⚠️  MSA generation failed ({e}), falling back to single-sequence")
+                cmd.extend(["--msa-mode", "single"])
+
+        # Forward template info when target_pdb is set
+        if self.target_pdb and self.target_pdb_chain:
+            cmd.extend(["--template-path", self.target_pdb,
+                        "--template-cif-chain-id", self.target_pdb_chain])
 
     def run_pipeline(self):
         X = []
@@ -955,6 +1084,7 @@ class ProteinHunter_Chai:
                 align_to="all",
                 high_iptm_threshold=self.high_iptm_threshold,
                 high_plddt_threshold=self.high_plddt_threshold,
+                max_alanine_percentage=self.max_alanine_percentage,
                 randomize_template_sequence=True,
                 omit_AA=self.omit_AA,
                 cyclic=self.cyclic,
@@ -993,32 +1123,37 @@ class ProteinHunter_Chai:
         else:
             print("Warning: No successful trials completed.")
 
-        if self.use_alphafold3_validation:
-            sys.path.append(os.path.join(os.path.dirname(__file__), "utils"))
-            from utils.alphafold_utils import run_alphafold_step
-            from utils.pyrosetta_utils import run_rosetta_step
-            high_iptm_yaml_dir = os.path.join(prefix, "high_iptm_yaml")
-            if os.path.exists(high_iptm_yaml_dir) and len(os.listdir(high_iptm_yaml_dir)) > 0:
-                success_dir = os.path.join(prefix, "1_af3_rosetta_validation")
-                af_output_dir, af_output_apo_dir, af_pdb_dir, af_pdb_dir_apo = run_alphafold_step(
-                    high_iptm_yaml_dir,
-                    self.alphafold_dir,
-                    self.af3_docker_name,
-                    self.af3_database_settings,
-                    self.hmmer_path,
-                    success_dir,
-                    os.path.expanduser(self.work_dir) or os.getcwd(),
-                    binder_id=self.binder_chain,
-                    gpu_id=self.gpu_id,
-                    high_iptm=True,
-                    use_msa_for_af3=self.use_msa_for_af3,
-                )
-                if self.target_entity_type == "protein":
-                    # --- Rosetta Step ---
-                    run_rosetta_step(
-                        success_dir,
-                        af_pdb_dir,
-                        af_pdb_dir_apo,
-                        binder_id=self.binder_chain,
-                        target_type=self.target_entity_type,
-                    )
+        if self.validate_with != "none":
+            from pathlib import Path
+            validation_script = Path(__file__).parent.parent / "validation" / "run_validation.py"
+            if self.validate_with == "af3":
+                default_af3_py = str(Path(__file__).parent.parent / ".conda" / "envs" / "af3" / "bin" / "python")
+                python = os.environ.get("AF3_PYTHON", default_af3_py)
+            elif self.validate_with == "af2":
+                default_af2_py = "/home/jupyter-yehlin/localcolabfold/colabfold-conda/bin/python"
+                python = os.environ.get("AF2_PYTHON", default_af2_py)
+            else:
+                python = sys.executable
+            cmd = [
+                python, str(validation_script),
+                "--mode", self.validate_with,
+                "--design-model", "chai",
+                "--design-output-dir", prefix,
+                "--output-dir", prefix,
+                "--device", f"cuda:{self.gpu_id}",
+                "--iptm-threshold", str(self.high_iptm_threshold),
+                "--plddt-threshold", str(self.high_plddt_threshold),
+            ]
+            if self.validate_with == "af3":
+                self._extend_cmd_af3_validation(cmd, prefix)
+            else:
+                if self.target_seq:
+                    cmd.extend(["--target-sequence", self.target_seq])
+            # An antibody binder's framework has real germline homologs, so the
+            # validator must MSA the binder chain too — scoring an antibody
+            # single-sequence collapses iPTM (cAb-Lys3: 0.18 single-seq vs 0.83 with
+            # a binder MSA). Only the validators that implement it are asked for it.
+            if self.binder_mode == "antibody" and self.validate_with in ("af3", "boltz", "protenix"):
+                cmd.append("--msa-binder")
+            print(f"\n{'='*50}\nRunning {self.validate_with} validation...\n{'='*50}")
+            subprocess.run(cmd, check=True)

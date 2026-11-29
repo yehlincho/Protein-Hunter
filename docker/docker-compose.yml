@@ -1,0 +1,116 @@
+services:
+
+  # ── Quick start: Boltz + Chai protein binder examples ────────────────────
+  proteinhunter:
+    build:
+      context: ..          # repo root
+      dockerfile: docker/Dockerfile
+    image: proteinhunter:latest
+
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+    environment:
+      - NVIDIA_VISIBLE_DEVICES=all
+      - NVIDIA_DRIVER_CAPABILITIES=compute,utility
+      - PYTHONPATH=/app
+
+    volumes:
+      - ..:/app                                                        # full repo
+      - ../LigandMPNN/model_params:/app/LigandMPNN/model_params:ro    # MPNN weights (override VOLUME)
+      - /home/jupyter-yehlin/.boltz:/root/.boltz:ro                   # Boltz2 weights
+      - ../results_boltz:/app/results_boltz                           # design outputs
+      - ../results_chai:/app/results_chai
+
+    ipc: host
+    ulimits:
+      memlock: -1
+      stack: 67108864
+
+    command: ["python", "scripts/run_protein_hunter.py"]
+
+  # ── PD-L1 E2E: all modalities (boltz + chai) with cross-validation ───────
+  #
+  #   Runs run_pdl1_e2e.py; boltz validates with AF3, chai validates with AF3.
+  #   Requires the af3 conda env at .conda/envs/af3 (mounted via ..:/app).
+  #   Also needs AF3 model weights mounted at /root/alphafold3.
+  #
+  #   Usage:
+  #     docker compose -f docker/docker-compose.yml run --rm pdl1_e2e
+  #
+  pdl1_e2e:
+    image: proteinhunter:latest
+
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+    environment:
+      - NVIDIA_VISIBLE_DEVICES=all
+      - NVIDIA_DRIVER_CAPABILITIES=compute,utility
+      - PYTHONPATH=/app
+      - PROTEINHUNTER_PYTHON=/usr/bin/python3
+      - AF3_PYTHON=/app/.conda/envs/af3/bin/python
+
+    volumes:
+      - ..:/app                                                        # full repo (includes .conda/envs/af3)
+      - ../LigandMPNN/model_params:/app/LigandMPNN/model_params:ro    # MPNN weights
+      - /home/jupyter-yehlin/.boltz:/root/.boltz:ro                   # Boltz2 weights
+      - /home/jupyter-yehlin/alphafold3:/root/alphafold3              # AF3 weights + DBs
+      - ../results_boltz:/app/results_boltz
+      - ../results_chai:/app/results_chai
+      - ../results_af3:/app/results_af3
+
+    ipc: host
+    ulimits:
+      memlock: -1
+      stack: 67108864
+
+    command: ["python", "scripts/run_pdl1_e2e.py"]
+
+  # ── Full-stack with AF3 validation (legacy Boltz+Chai only) ─────────────
+  proteinhunter_validated:
+    image: proteinhunter:latest
+
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+    environment:
+      - NVIDIA_VISIBLE_DEVICES=all
+      - NVIDIA_DRIVER_CAPABILITIES=compute,utility
+      - PYTHONPATH=/app
+      - AF3_PYTHON=/app/.conda/envs/af3/bin/python
+      - AF2_PYTHON=/host/localcolabfold/colabfold-conda/bin/python
+      - COLABFOLD_BATCH=/host/localcolabfold/colabfold-conda/bin/colabfold_batch
+
+    volumes:
+      - ..:/app                                                        # full repo
+      - ../LigandMPNN/model_params:/app/LigandMPNN/model_params:ro    # MPNN weights
+      - /home/jupyter-yehlin/.boltz:/root/.boltz:ro                   # Boltz2 weights
+      - /home/jupyter-yehlin/alphafold3:/root/alphafold3              # AF3 weights + DBs
+      - /home/jupyter-yehlin/localcolabfold:/host/localcolabfold:ro   # ColabFold (AF2)
+      - /var/run/docker.sock:/var/run/docker.sock                     # Docker socket
+      - ../results_boltz:/app/results_boltz
+      - ../results_chai:/app/results_chai
+      - ../results_af3:/app/results_af3
+
+    ipc: host
+    ulimits:
+      memlock: -1
+      stack: 67108864
+
+    command: ["python", "scripts/run_protein_hunter_with_validation.py"]
