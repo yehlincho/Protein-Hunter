@@ -1,8 +1,11 @@
 import json
+import multiprocessing
 import os
 import shutil
 import time
 import zipfile
+from concurrent.futures import ProcessPoolExecutor
+from itertools import repeat
 from pathlib import Path
 
 import numpy as np
@@ -474,6 +477,32 @@ def collapse_multiple_chains(pdb_in, pdb_out, binder_chain="A", collapse_target=
     with open(pdb_out, "w") as f:
         f.writelines(final_out)
 
+def _resolve_rosetta_workers(workers: int | None = None) -> int:
+    raw = os.environ.get("PH_PYROSETTA_WORKERS", "1") if workers is None else workers
+    try:
+        return max(1, int(raw))
+    except (TypeError, ValueError):
+        return 1
+
+
+def _relax_and_score_one(pdb_file, pdbs_path, relaxed_dir, binder_holo_chain):
+    try:
+        design_path = os.path.join(pdbs_path, pdb_file)
+        relax_path = os.path.join(relaxed_dir, f"relax_{pdb_file}")
+        structure = PDBParser(QUIET=True).get_structure("protein", design_path)
+        total_chains = [chain.id for model in structure for chain in model]
+        pr_relax(design_path, relax_path)
+        if len(total_chains) > 3:
+            collapsed = os.path.join(relaxed_dir, f"relax_collapsed_{pdb_file}")
+            collapse_multiple_chains(relax_path, collapsed, binder_chain=binder_holo_chain)
+        else:
+            collapsed = relax_path
+        scores, _, _ = score_interface(relax_path, collapsed, binder_chain=binder_holo_chain, target_chain="B")
+        return pdb_file, {"PDB": relaxed_dir, "Model": f"relax_{pdb_file}", **scores}, None
+    except Exception as e:
+        return pdb_file, None, str(e)
+
+
 def measure_rosetta_energy(
     pdbs_path,
     pdbs_apo_path,
@@ -481,6 +510,7 @@ def measure_rosetta_energy(
     binder_holo_chain="A",
     binder_apo_chain="A",
     target="peptide",
+    workers: int | None = None,
 ):
     """
     Measures Rosetta energy metrics for a set of designs and filters them based on thresholds.
@@ -498,46 +528,36 @@ def measure_rosetta_energy(
     if os.path.exists(output_path):
         try:
             existing_df = pd.read_csv(output_path)
-            processed_files = set(existing_df["Model"].values)
+            processed_files = set(existing_df["Model"].dropna().astype(str))
             df = existing_df.copy() # Start with existing data
         except Exception as e:
             print(f"Warning: Could not load existing CSV at {output_path}: {e}")
 
     new_rows = []
-    
-    for pdb_file in os.listdir(pdbs_path):
-        if pdb_file.endswith(".pdb") and not pdb_file.startswith("relax_"):
-            if pdb_file in processed_files:
-                continue
-            try:
-                design_pathway = os.path.join(pdbs_path, pdb_file)
-                relax_pathway = os.path.join(relaxed_dir, f"relax_{pdb_file}")
-                parser = PDBParser(QUIET=True)
-                structure = parser.get_structure("protein", design_pathway)
-                total_chains = [chain.id for model in structure for chain in model]
-                pr_relax(design_pathway, relax_pathway)
-                if len(total_chains) > 3:
-                    relax_pathway_collapsed = os.path.join(relaxed_dir, f"relax_collapsed_{pdb_file}")
-                    collapse_multiple_chains(relax_pathway, relax_pathway_collapsed, binder_chain=binder_holo_chain)
-                else:
-                    relax_pathway_collapsed = relax_pathway
+    pending_pdbs = sorted(
+        f for f in os.listdir(pdbs_path)
+        if f.endswith(".pdb") and not f.startswith("relax_")
+        and f not in processed_files and f"relax_{f}" not in processed_files
+    )
+    eff_workers = _resolve_rosetta_workers(workers)
+    if eff_workers > 1 and len(pending_pdbs) > 1:
+        with ProcessPoolExecutor(
+            max_workers=min(eff_workers, len(pending_pdbs)),
+            mp_context=multiprocessing.get_context("spawn"),
+        ) as ex:
+            results = list(ex.map(
+                _relax_and_score_one, pending_pdbs,
+                repeat(pdbs_path), repeat(relaxed_dir), repeat(binder_holo_chain),
+            ))
+    else:
+        results = [_relax_and_score_one(f, pdbs_path, relaxed_dir, binder_holo_chain) for f in pending_pdbs]
 
-                (
-                    trajectory_interface_scores,
-                    trajectory_interface_AA,
-                    trajectory_interface_residues,
-                ) = score_interface(relax_pathway, relax_pathway_collapsed, binder_chain=binder_holo_chain, target_chain="B")
-
-
-                print(f"Rosetta scores for {pdb_file}: {trajectory_interface_scores}")
-
-                row_data = {"PDB": relaxed_dir, "Model": f"relax_{pdb_file}"}
-                row_data.update(trajectory_interface_scores)
-                new_rows.append(row_data)
-                processed_files.add(pdb_file)
-                    
-            except Exception as e:
-                print(f"Error processing {pdb_file}: {e}")
+    for pdb_file, row_data, err in results:
+        if err is not None:
+            print(f"Error processing {pdb_file}: {err}")
+        else:
+            print(f"Rosetta scores for {pdb_file}: { {k: v for k, v in row_data.items() if k not in ('PDB', 'Model')} }")
+            new_rows.append(row_data)
 
     if new_rows:
         df = pd.concat([df, pd.DataFrame(new_rows)], ignore_index=True)
@@ -763,7 +783,7 @@ def measure_rosetta_energy(
 
 
 def run_rosetta_step(
-    ligandmpnn_dir, af_pdb_dir, af_pdb_dir_apo, binder_id="A", target_type="protein"
+    ligandmpnn_dir, af_pdb_dir, af_pdb_dir_apo, binder_id="A", target_type="protein", workers: int | None = None
 ):
     """Run Rosetta energy calculation (protein targets only)"""
 
@@ -781,6 +801,7 @@ def run_rosetta_step(
         binder_holo_chain=binder_id,
         binder_apo_chain="A",
         target=target_type,
+        workers=workers,
     )
 
     print("Rosetta energy calculation completed!")
