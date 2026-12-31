@@ -1,3 +1,5 @@
+import contextlib
+import functools
 import gc
 import os
 import random
@@ -55,6 +57,51 @@ warnings.filterwarnings(
 )
 
 alphabet = list[str]("XXARNDCQEGHILKMFPSTWYV-")
+_MOL_CACHE, _MOL_CACHE_MAX = {}, 512
+
+
+def _device_type(device):
+    if device is None:
+        return "cuda" if torch.cuda.is_available() else "cpu"
+    return getattr(device, "type", None) or str(device).split(":", 1)[0].lower()
+
+
+@functools.lru_cache(maxsize=16)
+def _load_msa_arrays(path, mtime_ns, size):
+    with np.load(path) as npz:
+        return {k: npz[k] for k in npz.files}
+
+
+def _load_msa_cached(msa_id):
+    p = os.path.abspath(str(msa_id))
+    try:
+        st = os.stat(p)
+        arrays = _load_msa_arrays(p, st.st_mtime_ns, st.st_size)
+    except OSError:
+        with np.load(msa_id) as npz:
+            arrays = {k: npz[k] for k in npz.files}
+    return MSA(**{k: v.copy() if k == "residues" else v for k, v in arrays.items()})
+
+
+def _load_molecules_cached(ccd_path, mol_names):
+    if not mol_names:
+        return {}
+    root = os.path.abspath(str(ccd_path))
+    found, missing = {}, []
+    for name in mol_names:
+        key = (root, name)
+        if key in _MOL_CACHE:
+            _MOL_CACHE[key] = found[name] = _MOL_CACHE.pop(key)
+        else:
+            missing.append(name)
+    if missing:
+        for name, mol in load_molecules(ccd_path, missing).items():
+            key = (root, name)
+            _MOL_CACHE.pop(key, None)
+            while len(_MOL_CACHE) >= _MOL_CACHE_MAX:
+                _MOL_CACHE.pop(next(iter(_MOL_CACHE)))
+            _MOL_CACHE[key] = found[name] = mol
+    return found
 
 def get_cif(cif_code=""):
     """
@@ -227,23 +274,25 @@ def get_boltz_model(
         PairformerArgsV2() if model_version == "boltz2" else PairformerArgs()
     )
     pairformer_args.v2 = model_version == "boltz2"
-    pairformer_args.activation_checkpointing = True
+    pairformer_args.activation_checkpointing = bool(grad_enabled)
 
     # Setup MSA module arguments
     msa_args = MSAModuleArgs(
         subsample_msa=True, num_subsampled_msa=1024, use_paired_feature=True
     )
-    msa_args.activation_checkpointing = True
+    msa_args.activation_checkpointing = bool(grad_enabled)
 
     # Load model from checkpoint
     model_class = Boltz2 if model_version == "boltz2" else Boltz1
+    dev_is_xla = device is not None and _device_type(device) == "xla"
+    map_location = "cpu" if dev_is_xla else device
     
     if model_version == "boltz2":
         model_module = model_class.load_from_checkpoint(
             checkpoint,
             strict=False,
             predict_args=predict_args,
-            map_location=device,
+            map_location=map_location,
             diffusion_process_args=asdict(diffusion_params),
             ema=False,
             structure_prediction_training=True,
@@ -262,7 +311,7 @@ def get_boltz_model(
             checkpoint,
             strict=False,
             predict_args=predict_args,
-            map_location=device,
+            map_location=map_location,
             diffusion_process_args=asdict(diffusion_params),
             ema=False,
             structure_prediction_training=True,
@@ -271,6 +320,12 @@ def get_boltz_model(
         )
     else:
         raise ValueError(f"Unknown Boltz model version: {model_version}")
+
+    if not grad_enabled:
+        model_module.eval().requires_grad_(False)
+    model_module._ph_grad_enabled = bool(grad_enabled)
+    if dev_is_xla:
+        model_module = model_module.to(device)
 
     return model_module
 
@@ -316,8 +371,7 @@ def get_batch(
     for chain in target.record.chains:
         msa_id = chain.msa_id
         if msa_id != -1:
-            msa = np.load(msa_id)
-            msas[chain.chain_id] = MSA(**msa)
+            msas[chain.chain_id] = _load_msa_cached(msa_id)
 
     input = Input(
         structure,
@@ -346,7 +400,7 @@ def get_batch(
         molecules.update(input.extra_mols)
         mol_names = set(tokenized.tokens["res_name"].tolist())
         mol_names = mol_names - set(molecules.keys())
-        molecules.update(load_molecules(ccd_path, mol_names))
+        molecules.update(_load_molecules_cached(ccd_path, mol_names))
     options = target.record.inference_options
     if pocket_conditioning:
         pocket_constraints, contact_constraints = (
@@ -479,11 +533,22 @@ def aggressive_memory_cleanup():
         torch._C._cuda_clearCublasWorkspaces()
 
 
-def clean_memory():
-    """Wrapper for general garbage collection and aggressive cleanup."""
-    gc.collect()
-    torch.cuda.empty_cache()
-    aggressive_memory_cleanup()
+def clean_memory(force: bool = False, min_free_vram_frac: float = 0.10, device=None):
+    """GC and clear device cache when forced or free CUDA VRAM is below threshold."""
+    dev_type = _device_type(device)
+    if dev_type == "cuda" and torch.cuda.is_available():
+        if not force:
+            dev = torch.device(device) if device is not None else None
+            cuda_dev = dev if (dev is not None and dev.index is not None) else torch.cuda.current_device()
+            free, total = torch.cuda.mem_get_info(cuda_dev)
+            if total > 0 and (free / total) >= min_free_vram_frac:
+                return
+        gc.collect()
+        torch.cuda.empty_cache()
+    elif force:
+        gc.collect()
+        if dev_type == "mps" and hasattr(torch, "mps") and hasattr(torch.mps, "empty_cache"):
+            torch.mps.empty_cache()
 
 
 def run_prediction(
@@ -504,20 +569,16 @@ def run_prediction(
     """Parses data, generates batch, and runs a single Boltz prediction step."""
     # 1. Update sequence if provided
     if seq is not None:
-        # Assumes data["sequences"] is sorted by chain ID where binder_chain is in the position corresponding to its CHAIN_TO_NUMBER value
         try:
-            binder_idx = CHAIN_TO_NUMBER.get(binder_chain, None)
-            if binder_idx is not None and len(data["sequences"]) > binder_idx:
-                 data["sequences"][binder_idx]["protein"]["sequence"] = seq
+            for entry in data["sequences"]:
+                if "protein" not in entry:
+                    continue
+                ids = entry["protein"].get("id", [])
+                if binder_chain in ([ids] if isinstance(ids, str) else ids):
+                    entry["protein"]["sequence"] = seq
+                    break
             else:
-                # Fallback search if sorting is unexpected
-                for entry in data["sequences"]:
-                    if "protein" in entry and binder_chain in entry["protein"].get("id", []):
-                        entry["protein"]["sequence"] = seq
-                        break
-                else:
-                    raise KeyError(f"Binder chain {binder_chain} not found in sequences for update.")
-
+                raise KeyError(f"Binder chain {binder_chain} not found in sequences for update.")
         except Exception as e:
             print(f"Error updating sequence in data dict: {e}")
             
@@ -542,17 +603,23 @@ def run_prediction(
     # 4. Move batch to device
     batch = {k: v.unsqueeze(0).to(device) for k, v in batch.items()}
     
-    # 5. Run prediction
-    output = boltz_model.predict_step(
-        batch,
-        batch_idx=0,
-        dataloader_idx=0,
-        randomly_kill_helix_feature=randomly_kill_helix_feature,
-        negative_helix_constant=negative_helix_constant,
-        binder_chain=binder_chain,
-        logmd=logmd,
-        structure=structure,
+    # 5. Run prediction (outer BF16 autocast stays CUDA-only to respect Boltz-2 FP32 guards)
+    is_infer = not getattr(boltz_model, "_ph_grad_enabled", getattr(boltz_model, "training", False))
+    dev_type = _device_type(device) if device is not None else "cpu"
+    use_bf16 = (
+        is_infer and boltz_model_version != "boltz1" and dev_type == "cuda"
+        and torch.cuda.is_available()
+        and (not hasattr(torch.cuda, "is_bf16_supported") or torch.cuda.is_bf16_supported())
     )
+    with (torch.no_grad() if is_infer else contextlib.nullcontext()), (
+        torch.amp.autocast("cuda", dtype=torch.bfloat16) if use_bf16 else contextlib.nullcontext()
+    ):
+        output = boltz_model.predict_step(
+            batch, batch_idx=0, dataloader_idx=0,
+            randomly_kill_helix_feature=randomly_kill_helix_feature,
+            negative_helix_constant=negative_helix_constant,
+            binder_chain=binder_chain, logmd=logmd, structure=structure,
+        )
     return output, structure
 
 
