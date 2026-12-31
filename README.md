@@ -209,6 +209,19 @@ After running AlphaFold3, the validated (successfully predicted) structures are 
 
 Collaboration is always welcome! Email me. Let's chat.
 
+## ⚡ Acceleration (`ariax-formers`)
+
+`setup.sh` installs `ariax-formers` by default and Protein Hunter uses it automatically when present (zero hard dependency in `pyproject.toml`; silently falls back to stock PyTorch when absent). Opt out anytime:
+
+```bash
+bash setup.sh --no-ariax-formers                                   # skip install
+python boltz_ph/design.py ... --no_ariax_formers                   # disable at runtime (or AFM_DISABLE=1)
+python boltz_ph/design.py ... --backend auto --pyrosetta_workers 4 # CUDA / Apple Silicon MPS (use --backend tpu for Cloud TPU)
+python chai_ph/design.py  ... --backend auto                       # accelerates resident MPNN on CUDA / Metal MPS
+```
+
+`ariax-formers` is distributed separately under [LicenseRef-AriaxBio-SAL-1.2](https://github.com/cytokineking/ariax-formers/blob/main/LICENSE) (free for academic, non-commercial, and internal R&D) and subject to [AGENTS.md](https://github.com/cytokineking/ariax-formers/blob/main/AGENTS.md).
+
 ## 📄 License & Citation
 
 **License**: MIT License - See LICENSE file for details  

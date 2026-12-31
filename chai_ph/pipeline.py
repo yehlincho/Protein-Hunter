@@ -12,9 +12,10 @@ import py2Dmol
 import pandas as pd
 import matplotlib.pyplot as plt
 from matplotlib.ticker import MaxNLocator
+sys.path.append(os.path.join(os.path.dirname(__file__), ".."))
+from utils.ariax_accel import ariax_acceleration_context, resolve_device
 from chai_lab.chai1 import _bin_centers
 from typing import Optional
-sys.path.append(os.path.join(os.path.dirname(__file__), ".."))
 from chai_ph.predict import ChaiFolder
 from chai_ph.helpers import (
     sample_seq,
@@ -838,6 +839,13 @@ class ProteinHunter_Chai:
         self.show_visual = args.show_visual
         self.render_freq = args.render_freq
         self.gpu_id = args.gpu_id
+        self.use_ariax_formers = not bool(getattr(args, "no_ariax_formers", False))
+        self.backend = getattr(args, "backend", "auto")
+        self.device, self.resolved_backend = resolve_device(backend=self.backend, gpu_id=self.gpu_id, use_ariax_formers=False)
+        if self.resolved_backend == "tpu":
+            print("WARNING: Chai-1 TorchScript exports do not run on XLA/TPU; falling back to CPU.")
+            self.device, self.resolved_backend = "cpu", "cpu"
+        print("Using device:", self.device, f"(backend: {self.resolved_backend})")
         self.jobname = re.sub(r"\W+", "", self.jobname)
         self.use_alphafold3_validation = args.use_alphafold3_validation
         self.alphafold_dir = args.alphafold_dir
@@ -900,12 +908,10 @@ class ProteinHunter_Chai:
 
         # Setup shared folder and designer (class-static)
         global folder, designer
-        if "folder" not in globals() or folder is None:
-            folder = ChaiFolder(
-                device=f"cuda:{self.gpu_id}" if torch.cuda.is_available() else "cpu"
-            )
-        if "designer" not in globals() or designer is None:
-            designer = LigandMPNNWrapper()
+        if "folder" not in globals() or folder is None or str(getattr(folder, "device", None)) != str(self.device):
+            folder = ChaiFolder(device=self.device)
+        if "designer" not in globals() or designer is None or str(getattr(designer, "device", None)) != str(self.device):
+            designer = LigandMPNNWrapper(device=self.device)
         self.folder = folder
         self.designer = designer
 
@@ -921,55 +927,55 @@ class ProteinHunter_Chai:
 
     def run_pipeline(self):
         X = []
-        for t in range(self.n_trials):
-            if self.seq_clean == "":
-                length = random.randint(self.min_protein_length, self.max_protein_length)
-                trial_seq = sample_seq(length, frac_X=self.percent_X / 100)
-            else:
-                trial_seq = self.seq_clean
+        prefix = f"./results_chai/{self.jobname}"
+        with ariax_acceleration_context(self.use_ariax_formers, self.resolved_backend, targets=("mpnn",)):
+            for t in range(self.n_trials):
+                if self.seq_clean == "":
+                    length = random.randint(self.min_protein_length, self.max_protein_length)
+                    trial_seq = sample_seq(length, frac_X=self.percent_X / 100)
+                else:
+                    trial_seq = self.seq_clean
 
-            if self.viewer is not None:
-                self.viewer.new_obj()
+                if self.viewer is not None:
+                    self.viewer.new_obj()
 
-
-            prefix = f"./results_chai/{self.jobname}"
-            x = optimize_protein_design(
-                self.folder,
-                self.designer,
-                initial_seq=trial_seq,
-                target_seq=self.target_seq,
-                target_pdb=self.target_pdb,
-                target_pdb_chain=self.target_pdb_chain,
-                binder_mode=self.binder_mode,
-                prefix=f"{prefix}/run_{t}",
-                n_steps=self.n_cycles,
-                num_trunk_recycles=self.n_recycles,
-                num_diffn_timesteps=self.n_diff_steps,
-                num_diffn_samples=1,
-                temperature=self.temperature,
-                alanine_bias=self.alanine_bias,
-                alanine_bias_start=self.alanine_bias_start,
-                alanine_bias_end=self.alanine_bias_end,
-                scale_temp_by_plddt=self.scale_temp_by_plddt,
-                use_alignment=True,
-                align_to="all",
-                high_iptm_threshold=self.high_iptm_threshold,
-                high_plddt_threshold=self.high_plddt_threshold,
-                randomize_template_sequence=True,
-                omit_AA=self.omit_AA,
-                cyclic=self.cyclic,
-                verbose=False,
-                viewer=self.viewer,
-                render_freq=self.render_freq,
-                final_validation=self.repredict,
-                plot=self.plot,
-                **self.opts,
-            )
-            X.append(x)
-            self.folder.full_cleanup()
-            gc.collect()
-            if torch.cuda.is_available():
-                torch.cuda.empty_cache()
+                x = optimize_protein_design(
+                    self.folder,
+                    self.designer,
+                    initial_seq=trial_seq,
+                    target_seq=self.target_seq,
+                    target_pdb=self.target_pdb,
+                    target_pdb_chain=self.target_pdb_chain,
+                    binder_mode=self.binder_mode,
+                    prefix=f"{prefix}/run_{t}",
+                    n_steps=self.n_cycles,
+                    num_trunk_recycles=self.n_recycles,
+                    num_diffn_timesteps=self.n_diff_steps,
+                    num_diffn_samples=1,
+                    temperature=self.temperature,
+                    alanine_bias=self.alanine_bias,
+                    alanine_bias_start=self.alanine_bias_start,
+                    alanine_bias_end=self.alanine_bias_end,
+                    scale_temp_by_plddt=self.scale_temp_by_plddt,
+                    use_alignment=True,
+                    align_to="all",
+                    high_iptm_threshold=self.high_iptm_threshold,
+                    high_plddt_threshold=self.high_plddt_threshold,
+                    randomize_template_sequence=True,
+                    omit_AA=self.omit_AA,
+                    cyclic=self.cyclic,
+                    verbose=False,
+                    viewer=self.viewer,
+                    render_freq=self.render_freq,
+                    final_validation=self.repredict,
+                    plot=self.plot,
+                    **self.opts,
+                )
+                X.append(x)
+                self.folder.full_cleanup()
+                gc.collect()
+                if torch.cuda.is_available():
+                    torch.cuda.empty_cache()
 
         best_sco = 0
         best_n = None
@@ -999,6 +1005,11 @@ class ProteinHunter_Chai:
             from utils.pyrosetta_utils import run_rosetta_step
             high_iptm_yaml_dir = os.path.join(prefix, "high_iptm_yaml")
             if os.path.exists(high_iptm_yaml_dir) and len(os.listdir(high_iptm_yaml_dir)) > 0:
+                if hasattr(self.designer, "release_models"):
+                    self.designer.release_models()
+                gc.collect()
+                if torch.cuda.is_available():
+                    torch.cuda.empty_cache()
                 success_dir = os.path.join(prefix, "1_af3_rosetta_validation")
                 af_output_dir, af_output_apo_dir, af_pdb_dir, af_pdb_dir_apo = run_alphafold_step(
                     high_iptm_yaml_dir,

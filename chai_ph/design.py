@@ -140,6 +140,10 @@ def parse_args():
         help="Plot cycles figs per run (requires matplotlib).",
     )
     vis_group.add_argument("--gpu_id", type=int, default=0, help="GPU ID to use.")
+    vis_group.add_argument("--no_ariax_formers", "--no-ariax-formers", action="store_true", default=False,
+                           help="Disable ariax-formers acceleration for resident MPNN (auto-enabled when installed; see ariax-formers LICENSE/AGENTS.md).")
+    vis_group.add_argument("--backend", default="auto", choices=["auto", "cuda", "mps", "tpu", "cpu"], type=str,
+                           help="Execution backend (default: auto).")
 
 
     af_group = parser.add_argument_group("AlphaFold Settings")

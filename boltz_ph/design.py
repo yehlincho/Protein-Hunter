@@ -111,6 +111,12 @@ def parse_args():
     parser.add_argument("--alanine_bias", action="store_true")
     parser.add_argument("--high_iptm_threshold", default=0.8, type=float)
     parser.add_argument("--high_plddt_threshold", default=0.8, type=float)
+    parser.add_argument("--no_ariax_formers", "--no-ariax-formers", action="store_true", default=False,
+                        help="Disable ariax-formers acceleration (auto-enabled when installed; see ariax-formers LICENSE/AGENTS.md).")
+    parser.add_argument("--backend", default="auto", choices=["auto", "cuda", "mps", "tpu", "cpu"], type=str,
+                        help="Execution backend (auto uses CUDA, or Apple Silicon MPS when ariax-formers is installed).")
+    parser.add_argument("--pyrosetta_workers", default=None, type=int,
+                        help="Spawned workers for post-AF3 PyRosetta scoring (default: PH_PYROSETTA_WORKERS or 1).")
     # --- End Existing Arguments ---
 
     return parser.parse_args()

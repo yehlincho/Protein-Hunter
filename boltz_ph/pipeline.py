@@ -11,6 +11,7 @@ import torch
 import yaml
 
 sys.path.append(os.path.join(os.path.dirname(__file__), ".."))
+from utils.ariax_accel import ariax_acceleration_context, resolve_device
 from LigandMPNN.wrapper import LigandMPNNWrapper
 
 from boltz_ph.constants import CHAIN_TO_NUMBER
@@ -282,8 +283,12 @@ class ProteinHunter_Boltz:
 
     def __init__(self, args):
         self.args = args
-        self.device = f"cuda:{args.gpu_id}" if torch.cuda.is_available() else "cpu"
-        print("Using device:", self.device)
+        self.use_ariax_formers = not bool(getattr(args, "no_ariax_formers", False))
+        self.backend = getattr(args, "backend", "auto")
+        self.device, self.resolved_backend = resolve_device(
+            backend=self.backend, gpu_id=args.gpu_id, use_ariax_formers=self.use_ariax_formers
+        )
+        print("Using device:", self.device, f"(backend: {self.resolved_backend})")
 
         # 1. Initialize shared resources (persists across all runs)
         self.ccd_path = Path(args.ccd_path).expanduser()
@@ -294,7 +299,7 @@ class ProteinHunter_Boltz:
         
         # 2. Initialize Models
         self.boltz_model = self._load_boltz_model()
-        self.designer = LigandMPNNWrapper("./LigandMPNN/run.py")
+        self.designer = LigandMPNNWrapper("./LigandMPNN/run.py", device=self.device)
 
         # 3. Setup Directories
         self.save_dir = self.data_builder.save_dir
@@ -433,9 +438,9 @@ class ProteinHunter_Boltz:
             # Resample initial sequence
             new_seq = sample_seq(binder_length, exclude_P=a.exclude_P, frac_X=a.percent_X/100)
             update_binder_sequence(new_seq)
-            clean_memory()
+            clean_memory(device=self.device)
 
-        clean_memory() # <-- ADD THIS CALL HERE
+        clean_memory(device=self.device) # <-- ADD THIS CALL HERE
         # Capture Cycle 0 metrics
         binder_chain_idx = CHAIN_TO_NUMBER[self.binder_chain]
         pair_chains = output["pair_chains_iptm"]
@@ -574,7 +579,7 @@ class ProteinHunter_Boltz:
             )
             plddts = output["plddt"].detach().cpu().numpy()[0]
             save_pdb(structure, output["coords"], plddts, pdb_filename)
-            clean_memory()
+            clean_memory(device=self.device)
 
             print(
                 f"ipTM: {current_iptm:.2f} pLDDT: {curr_plddt:.2f} iPLDDT: {curr_iplddt:.2f} Alanine count: {alanine_count}"
@@ -764,31 +769,37 @@ class ProteinHunter_Boltz:
                     af_pdb_dir_apo,
                     binder_id=self.binder_chain,
                     target_type=target_type,
+                    workers=getattr(a, "pyrosetta_workers", None),
                 )
 
 
     def run_pipeline(self):
         """Orchestrates the entire protein design and validation pipeline."""
-        # 1. Prepare Base Data (using the new InputDataBuilder)
-        base_data, pocket_conditioning = self.data_builder.build()
+        with ariax_acceleration_context(
+            self.use_ariax_formers, self.resolved_backend, targets=("boltz2", "mpnn"),
+            model=self.boltz_model, model_version=self.args.boltz_model_version, grad_enabled=self.args.grad_enabled,
+        ):
+            # 1. Prepare Base Data (using the new InputDataBuilder)
+            base_data, pocket_conditioning = self.data_builder.build()
 
-        # 2. Run Design Cycles
-        all_run_metrics = []
-        for design_id in range(self.args.num_designs):
-            run_id = str(design_id)
-            print("\n=======================================================")
-            print(f"=== Starting Design Run {run_id}/{self.args.num_designs - 1} ===")
-            print("=======================================================")
+            # 2. Run Design Cycles
+            all_run_metrics = []
+            for design_id in range(self.args.num_designs):
+                run_id = str(design_id)
+                print("\n=======================================================")
+                print(f"=== Starting Design Run {run_id}/{self.args.num_designs - 1} ===")
+                print("=======================================================")
 
-        
-            data_cp = copy.deepcopy(base_data)
+                data_cp = copy.deepcopy(base_data)
 
-            run_metrics = self._run_design_cycle(data_cp, run_id, pocket_conditioning)
-            all_run_metrics.append(run_metrics)
+                run_metrics = self._run_design_cycle(data_cp, run_id, pocket_conditioning)
+                all_run_metrics.append(run_metrics)
 
         # 3. Save Summary
         self._save_summary_metrics(all_run_metrics)
 
         # 4. Run Downstream Validation
         if self.args.use_alphafold3_validation:
+            self.designer.release_models()
+            clean_memory(force=True, device=self.device)
             self._run_downstream_validation()
