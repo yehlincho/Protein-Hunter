@@ -1,6 +1,24 @@
 #!/bin/bash
 set -e
 
+INSTALL_ARIAX_FORMERS=true
+ARIAX_FORMERS_SPEC="${PH_ARIAX_FORMERS_SPEC:-ariax-formers>=1.1.1}"
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --no-ariax-formers|--no_ariax_formers) INSTALL_ARIAX_FORMERS=false; shift ;;
+        --ariax-formers=*) INSTALL_ARIAX_FORMERS=true; ARIAX_FORMERS_SPEC="${1#*=}"; shift ;;
+        --ariax-formers)
+            [[ $# -ge 2 ]] || { echo "❌ --ariax-formers requires a package spec" >&2; exit 1; }
+            INSTALL_ARIAX_FORMERS=true; ARIAX_FORMERS_SPEC="$2"; shift 2 ;;
+        -h|--help)
+            echo "Usage: $0 [--no-ariax-formers] [--ariax-formers SPEC]"
+            echo "  --no-ariax-formers     Skip optional ariax-formers acceleration install"
+            echo "  --ariax-formers SPEC   Override pip/wheel/path spec (default: ariax-formers>=1.1.1)"
+            exit 0 ;;
+        *) echo "❌ Unknown option: $1 (use --help)" >&2; exit 1 ;;
+    esac
+done
+
 echo "🚀 Setting up Boltz Design Environment..."
 
 # ------------------------------------------------------------------------------
@@ -129,7 +147,19 @@ pip install --no-deps \
 python -c "import chai_lab" || { echo '❌ chai-lab install failed!' ; exit 1; }
 
 # ------------------------------------------------------------------------------
-# 1️⃣2️⃣ Setup Jupyter kernel
+# 1️⃣2️⃣ Install ariax-formers (opt-out with --no-ariax-formers)
+# ------------------------------------------------------------------------------
+if [ "$INSTALL_ARIAX_FORMERS" = true ] && [ -n "$ARIAX_FORMERS_SPEC" ]; then
+    echo "⚡ Installing ariax-formers ($ARIAX_FORMERS_SPEC)..."
+    echo "   License: LicenseRef-AriaxBio-SAL-1.2 (free for academic, non-commercial, and internal R&D; see ariax-formers LICENSE/AGENTS.md)"
+    pip install --no-deps "$ARIAX_FORMERS_SPEC" || \
+        echo "⚠️  Optional ariax-formers install failed; continuing with stock PyTorch."
+else
+    echo "⏭️  Skipping ariax-formers (--no-ariax-formers)."
+fi
+
+# ------------------------------------------------------------------------------
+# 1️⃣3️⃣ Setup Jupyter kernel
 # ------------------------------------------------------------------------------
 echo "📓 Setting up Jupyter kernel..."
 python -m ipykernel install --user --name=proteinhunter --display-name="Protein Hunter"
